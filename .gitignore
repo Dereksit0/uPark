@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+# Node / Playwright
+node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+# Secretos y entornos locales (nunca al repositorio)
+.env
+.env.*
+!.env.example
+supabase/.branches/
+supabase/.temp/
+# Publicación
+publish/
+.vercel/
+# Herramientas locales
+*.log
