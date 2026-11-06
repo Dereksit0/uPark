@@ -1,0 +1,114 @@
+name: CI
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Compilar Core, Shared y Web
+        run: dotnet build src/Upark.Web -c Release
+      - name: Pruebas unitarias y bUnit
+        run: |
+          dotnet test tests/Upark.Core.Tests -c Release
+          dotnet test tests/Upark.Shared.Tests -c Release
+      - name: Dependencias con vulnerabilidades conocidas
+        run: |
+          dotnet list src/Upark.Web package --vulnerable --include-transitive | tee vuln.txt
+          if grep -q "has the following vulnerable packages" vuln.txt; then echo "Hay paquetes vulnerables"; exit 1; fi
+
+  sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Supabase local (Docker)
+        run: supabase start -x studio,imgproxy,vector,logflare
+      - name: Pruebas SQL (migraciones, reglas y RLS)
+        run: |
+          DB_URL=$(supabase status -o env | grep '^DB_URL' | cut -d= -f2- | tr -d '"')
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/05_helpers.sql
+          for t in supabase/tests/1*.sql supabase/tests/2*.sql; do psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$t"; done
+      - name: Parar Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [build-test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Supabase local con seed de desarrollo
+        run: supabase start -x studio,imgproxy,vector,logflare
+      - name: Publicar la web apuntando a Supabase local
+        run: |
+          eval "$(supabase status -o env | sed 's/^/export /')"
+          dotnet publish src/Upark.Web -c Release -o publish/web
+          python3 scripts/finalize-web.py --dir publish/web/wwwroot --url "$API_URL" --anon-key "$ANON_KEY"
+      - name: Pruebas E2E y de accesibilidad (Playwright)
+        run: |
+          eval "$(supabase status -o env | sed 's/^/export /')"
+          export UPARK_E2E_URL=http://127.0.0.1:5000 UPARK_SUPABASE_URL="$API_URL" UPARK_SUPABASE_ANON_KEY="$ANON_KEY" UPARK_SUPABASE_SERVICE_KEY="$SERVICE_ROLE_KEY" UPARK_DB_URL="$DB_URL"
+          python3 scripts/serve-spa.py publish/web/wwwroot 5000 &
+          dotnet build tests/Upark.E2E -c Release
+          pwsh tests/Upark.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+          dotnet test tests/Upark.E2E -c Release --no-build
+      - name: Parar Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  publish-web:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    needs: [build-test, sql]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publicar
+        run: dotnet publish src/Upark.Web -c Release -o publish/web
+      - name: Configuración pública y CSP
+        run: python3 scripts/finalize-web.py --dir publish/web/wwwroot --url "${{ vars.UPARK_SUPABASE_URL }}" --anon-key "${{ vars.UPARK_SUPABASE_ANON_KEY }}"
+      - name: Desplegar a Vercel (prebuilt estático)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npm i -g vercel@latest
+          cd publish/web/wwwroot
+          vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+
+  build-app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Cargas de trabajo MAUI
+        run: dotnet workload install maui
+      - name: Compilar Windows
+        run: dotnet build src/Upark.App -f net10.0-windows10.0.19041.0 -c Release
+      - name: Compilar Android
+        run: dotnet build src/Upark.App -f net10.0-android -c Release

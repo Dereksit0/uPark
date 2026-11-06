@@ -391,3 +391,7 @@ a.u-list-item:hover, button.u-list-item:hover { background: var(--fondo); text-d
 @media (min-width: 1024px) {
   .u-aside__close { display: none; }
 }
+h1:focus, h1:focus-visible { outline: none; }
+.u-hero-title { font-family: var(--font-titulo); font-weight: 700; font-size: 40px; line-height: 1.15; max-width: 14ch; }
+a:not([class]) { text-decoration: underline; }
+.u-sec__bar { display: block; }
