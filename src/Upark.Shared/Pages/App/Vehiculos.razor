@@ -75,7 +75,7 @@ else
         _busy = true;
         try
         {
-            if (await Run(() => Api.AddVehicleAsync(_placas!, _tipo, _tarjeton), e => { _error = e.Mensaje; return true; }))
+            if (await Run(() => Api.AddVehicleAsync(PlateRules.Normalize(_placas), _tipo, _tarjeton), e => { _error = e.Mensaje; return true; }))
             {
                 _placas = _tarjeton = null;
                 _tipo = "auto";

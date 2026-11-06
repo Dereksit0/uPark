@@ -77,7 +77,7 @@ else
         try
         {
             await Api.UpdateProfileAsync(State.Profile?.Nombre ?? "Usuario", _tipo);
-            if (!_tieneVehiculo) await Api.AddVehicleAsync(_placas!, "auto", _tipo == "tarjeton" ? _tarjeton : null);
+            if (!_tieneVehiculo) await Api.AddVehicleAsync(PlateRules.Normalize(_placas), "auto", _tipo == "tarjeton" ? _tarjeton : null);
             await State.RefreshProfileAsync();
             if (_vengoDePerfil) Toasts.Success("Tu tipo de acceso se actualizó.");
             Nav.NavigateTo(_vengoDePerfil ? "/cuenta" : "/estacionamientos", replace: true);

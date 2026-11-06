@@ -146,11 +146,11 @@ public sealed class SupabaseApi : IUparkApi
 
     public async Task<IReadOnlyList<ReservationDetail>> FindReservationsByPlateAsync(string placas)
     {
-        var p = PlateRules.Normalize(placas);
+        var p = PlateRules.Normalize(placas).Replace("-", "");
         var hoy = MxTime.Fecha(_clock.Now);
         var ini = MxTime.FromMx(hoy, TimeSpan.Zero);
         return await _h.GetAsync<List<ReservationDetail>>(
-            $"reservations_detail?select=*&placas=ilike.*{Uri.EscapeDataString(p)}*&inicio=gte.{Iso(ini.AddDays(-1))}&inicio=lt.{Iso(ini.AddDays(2))}&order=inicio.desc&limit=20");
+            $"reservations_detail?select=*&placas_norm=ilike.*{Uri.EscapeDataString(p)}*&inicio=gte.{Iso(ini.AddDays(-1))}&inicio=lt.{Iso(ini.AddDays(2))}&order=inicio.desc&limit=20");
     }
 
     public async Task<IReadOnlyList<ReservationDetail>> GetSlotReservationsAsync(Guid slotId)

@@ -338,8 +338,8 @@ else
                     t = t.AddMinutes(15);
                 }
             }
-            _inicio = _horas.FirstOrDefault(h => _inicio is { } cur && h == cur);
-            if (_inicio == default) _inicio = _horas.Count > 0 ? _horas[0] : null;
+            var previa = _inicio;
+            _inicio = _horas.Cast<DateTimeOffset?>().FirstOrDefault(h => h == previa) ?? (_horas.Count > 0 ? _horas[0] : null);
         }
         RecalcularDuraciones();
     }

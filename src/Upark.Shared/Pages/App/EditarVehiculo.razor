@@ -54,7 +54,7 @@ else
         _busy = true;
         try
         {
-            if (await Run(() => Api.UpdateVehicleAsync(Id, _placas!, _tipo, _tarjeton), e => { _error = e.Mensaje; return true; }))
+            if (await Run(() => Api.UpdateVehicleAsync(Id, PlateRules.Normalize(_placas), _tipo, _tarjeton), e => { _error = e.Mensaje; return true; }))
             {
                 Toasts.Success("Guardamos tus cambios.");
                 Nav.NavigateTo("/cuenta/vehiculos");
