@@ -24,4 +24,4 @@ publish/
 # Configuración local del cliente (URL/clave de Supabase local)
 src/Upark.Web/wwwroot/appsettings.Development.json
 src/Upark.Web/wwwroot/appsettings.Local.json
-src/Upark.App/Resources/Raw/appsettings.json
+src/Upark.App/Resources/Raw/appsettings.Local.json
