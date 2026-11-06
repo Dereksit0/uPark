@@ -1,0 +1,41 @@
+@* Código de 6 dígitos. Un solo <input> real (pega, autocompleta con SMS/correo y lo lee el lector de pantalla) sobre seis casillas visuales. *@
+<div class="u-field">
+    <label class="u-label" for="@Eid">@Label</label>
+    <div class="u-code @(Error is not null ? "u-code--error" : null)">
+        @for (var i = 0; i < CodeRules.Largo; i++)
+        {
+            var d = Digits.Length > i ? Digits[i].ToString() : "";
+            <div class="u-code__box @(i == Math.Min(Digits.Length, CodeRules.Largo - 1) ? "u-code__box--cur" : null)" aria-hidden="true">@d</div>
+        }
+        <input id="@Eid" class="u-code__input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="12"
+               value="@Digits" @oninput="OnInput" aria-invalid="@(Error is null ? null : "true")" aria-describedby="@(Error is null ? null : Eid + "-err")" />
+    </div>
+    @if (Error is not null)
+    {
+        <p id="@(Eid)-err" class="u-error" role="alert"><Icon Name="alert" Size="16" />@Error</p>
+    }
+</div>
+
+@code {
+    private static int _seq;
+    private readonly string _auto = "uc" + Interlocked.Increment(ref _seq);
+
+    [Parameter] public string? Id { get; set; }
+    private string Eid => Id ?? _auto;
+    [Parameter] public string Label { get; set; } = "Código de 6 dígitos";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback<string> OnComplete { get; set; }
+    [Parameter] public string? Error { get; set; }
+
+    private string Digits => CodeRules.Digits(Value) is { Length: > CodeRules.Largo } s ? s[..CodeRules.Largo] : CodeRules.Digits(Value);
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        var s = CodeRules.Digits(e.Value?.ToString());
+        if (s.Length > CodeRules.Largo) s = s[..CodeRules.Largo];
+        Value = s;
+        await ValueChanged.InvokeAsync(s);
+        if (s.Length == CodeRules.Largo) await OnComplete.InvokeAsync(s);
+    }
+}

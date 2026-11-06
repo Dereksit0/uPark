@@ -1,0 +1,17 @@
+@* Enrutador compartido por las dos cabezas (Web y MAUI). *@
+<CascadingValue Value="this">
+    <Router AppAssembly="typeof(UparkRouter).Assembly">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" DefaultLayout="typeof(PlainLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <PageTitle>No encontrada · uPark</PageTitle>
+            <LayoutView Layout="typeof(PlainLayout)">
+                <StatusScreen Tone="neutro" Icon="map" Title="No encontramos esa pantalla" Text="Es posible que el enlace ya no exista.">
+                    <Actions><Button Href="/estacionamientos">Ir a estacionamientos</Button></Actions>
+                </StatusScreen>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingValue>

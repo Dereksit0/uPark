@@ -1,0 +1,46 @@
+@page "/cuenta/contrasena"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Cambiar contraseña · uPark</PageTitle>
+
+<PageHead Title="Cambiar contraseña" BackHref="/cuenta" />
+
+<form class="u-stack" @onsubmit="GuardarAsync" @onsubmit:preventDefault novalidate>
+    @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+    <PasswordField Label="Contraseña actual" @bind-Value="_actual" Placeholder="Tu contraseña actual" Autocomplete="current-password" Error="@_errActual" Required="true" />
+    <div class="u-stack-sm">
+        <PasswordField Label="Nueva contraseña" @bind-Value="_nueva" Placeholder="Mínimo 8 caracteres" Autocomplete="new-password" Error="@_errNueva" Required="true" />
+        <PasswordChecklist Password="@_nueva" />
+    </div>
+    <Banner Kind="info" Icon="info">Al guardar, cerraremos tus sesiones en otros dispositivos.</Banner>
+    <Button Type="submit" Loading="_busy" Disabled="@(!State.Online)">Guardar contraseña</Button>
+</form>
+
+@code {
+    private string? _actual, _nueva, _errActual, _errNueva, _error;
+    private bool _busy;
+
+    private async Task GuardarAsync()
+    {
+        _errActual = _errNueva = _error = null;
+        if (string.IsNullOrEmpty(_actual)) _errActual = "Escribe tu contraseña actual.";
+        if (!PasswordRules.Check(_nueva).Valida) _errNueva = "La contraseña no cumple los requisitos.";
+        else if (_nueva == _actual) _errNueva = "La nueva contraseña debe ser distinta de la actual.";
+        if (_errActual is not null || _errNueva is not null) return;
+        _busy = true;
+        try
+        {
+            if (!await Auth.ReauthenticateAsync(_actual!)) { _errActual = "La contraseña actual no es correcta."; return; }
+            await Auth.UpdatePasswordAsync(_nueva!);
+            Toasts.Success("Cambiamos tu contraseña.");
+            Nav.NavigateTo("/cuenta");
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (ex is UparkException { Codigo: "contrasena_debil" }) _errNueva = e.Mensaje; else _error = e.Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

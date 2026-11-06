@@ -1,0 +1,182 @@
+@page "/reserva/{Id:guid}"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Mi reserva · uPark</PageTitle>
+
+@if (_cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite"><span class="u-sr">Cargando tu reserva</span><Skeleton Height="32" Width="50%" /><Skeleton Height="200" /></div>
+}
+else if (_r is null)
+{
+    <StatusScreen Tone="neutro" Icon="@(State.Online ? "search" : "wifi-off")" Title="@(State.Online ? "No encontramos esa reserva" : "Sin conexión")"
+                  Text="@(State.Online ? "Es posible que ya no exista." : "Conéctate para ver los datos de tu reserva.")">
+        <Actions><Button Href="/reservas">Ver mis reservas</Button></Actions>
+    </StatusScreen>
+}
+else
+{
+    var kind = ReservationRules.Clasificar(_r, Clock.Now, State.Settings.LlegadaAnticipadaMin);
+    switch (kind)
+    {
+        case PassKind.Pendiente:
+        case PassKind.PendienteUrgente:
+        case PassKind.PendienteFutura:
+            <PageHead Title="Mi reserva" BackHref="/reservas" />
+            <div class="u-pass @(kind == PassKind.PendienteUrgente ? "u-pass--urgente" : null)" data-testid="pase" data-kind="@kind">
+                <div class="u-row u-row--between">
+                    <span class="u-small">Tu cajón</span>
+                    <StatusChip Kind="@(kind == PassKind.PendienteFutura ? "reservado" : "pendiente")" Text="@(kind == PassKind.PendienteFutura ? "Programada" : "Activa")" />
+                </div>
+                <div class="u-pass__code">@_r.SlotCodigo</div>
+                <div>@_r.Ubicacion</div>
+                <div class="u-pass__timer" role="timer" aria-live="off">
+                    <Icon Name="clock" />
+                    @if (kind == PassKind.PendienteFutura)
+                    {
+                        <span>Empieza @MxTime.DiaRelativo(_r.Inicio, Clock.Now).ToLowerInvariant() a las @MxTime.Hora(_r.Inicio)</span>
+                    }
+                    else
+                    {
+                        <span>Llega antes de @MxTime.Hora(_r.ToleranciaHasta) · quedan <Countdown Target="_r.ToleranciaHasta" OnElapsed="RecargarAsync" /></span>
+                    }
+                </div>
+            </div>
+            <dl class="u-card u-kv">
+                <dt>Horario</dt><dd>@MxTime.Rango(_r.Inicio, _r.Fin)</dd>
+                <dt>Vehículo</dt><dd>@(_r.Placas ?? "-")</dd>
+                <dt>Tolerancia</dt><dd>@State.Settings.ToleranciaMin min después de tu hora</dd>
+                @if (kind == PassKind.PendienteUrgente)
+                {
+                    <dt>Si no escaneas</dt><dd class="u-error" style="justify-content:flex-end">Expira y se registra una falta</dd>
+                }
+            </dl>
+            @if (kind == PassKind.PendienteFutura)
+            {
+                <Banner Kind="info" Icon="info">Podrás escanear el QR del cajón desde @State.Settings.LlegadaAnticipadaMin min antes de tu hora.</Banner>
+            }
+            <Button Icon="scan" Href="@($"/reserva/{_r.Id}/llegada")" Disabled="@(kind == PassKind.PendienteFutura)" data-testid="escanear">Escanear QR del cajón</Button>
+            <div class="u-row">
+                <Button Variant="sec" Href="@($"/reserva/{_r.Id}/cancelar")">Cancelar</Button>
+            </div>
+            <p class="u-center"><a href="/reserva/@_r.Id/ocupado">¿Tu cajón está ocupado? Repórtalo</a></p>
+            break;
+
+        case PassKind.Confirmada:
+            <PageHead Title="Mi reserva" BackHref="/reservas" />
+            <div class="u-pass u-pass--ok" data-testid="pase" data-kind="@kind">
+                <div class="u-row u-row--between"><span class="u-small">Estás en tu cajón</span><StatusChip Kind="activa" Text="Confirmada" /></div>
+                <div class="u-pass__code">@_r.SlotCodigo</div>
+                <div>@_r.Ubicacion</div>
+                <div class="u-pass__timer" role="timer" aria-live="off"><Icon Name="clock" /><span>Te quedan <Countdown Target="_r.Fin" Format="largo" OnElapsed="RecargarAsync" /> · termina @MxTime.Hora(_r.Fin)</span></div>
+            </div>
+            <dl class="u-card u-kv">
+                <dt>Llegada confirmada</dt><dd>@(_r.LlegadaEn is { } ll ? MxTime.Hora(ll) : "-")</dd>
+                <dt>Vehículo</dt><dd>@(_r.Placas ?? "-")</dd>
+            </dl>
+            @if (_r.TipoAcceso == "tarjeton")
+            {
+                <Banner Kind="info" Icon="info">Recuerda llevar el tarjetón visible en el espejo o tablero.</Banner>
+            }
+            <Button Href="@($"/reserva/{_r.Id}/salida")" data-testid="ya-me-fui">Ya me fui</Button>
+            <Button Variant="sec" Href="@($"/reserva/{_r.Id}/extender")">Extender 30 min</Button>
+            break;
+
+        case PassKind.Excedida:
+            <div class="u-status" data-testid="pase" data-kind="@kind">
+                <span class="u-status__icon u-status__icon--neg"><Icon Name="alert" Size="40" /></span>
+                <h1>Pasó tu hora en @_r.SlotCodigo</h1>
+                <p>Tu reserva terminó a las @MxTime.Hora(_r.Fin). Extiéndela si sigues aquí o libera el cajón.</p>
+                <Banner Kind="adv" Icon="alert">Seguridad recibió un aviso. Si alguien más reservó este cajón, no podrás extender.</Banner>
+                <div class="u-status__actions">
+                    <Button Href="@($"/reserva/{_r.Id}/extender")">Extender 30 min</Button>
+                    <Button Variant="sec" Href="@($"/reserva/{_r.Id}/salida")">Ya me fui</Button>
+                </div>
+            </div>
+            break;
+
+        case PassKind.Expirada:
+            <div class="u-status" data-testid="pase" data-kind="@kind">
+                <span class="u-status__icon u-status__icon--neg"><Icon Name="clock" Size="40" /></span>
+                <h1>Tu reserva expiró</h1>
+                <p>No escaneaste el QR del cajón @_r.SlotCodigo antes de las @MxTime.Hora(_r.ToleranciaHasta). Liberamos el cajón para otros.</p>
+                <div class="u-card u-status__body u-row u-row--between"><span>Faltas en @State.Settings.VentanaFaltasDias días</span><strong data-testid="faltas">@_faltas de @State.Settings.FaltasParaBloqueo</strong></div>
+                <Banner Kind="adv" Icon="info">Con @State.Settings.FaltasParaBloqueo faltas en @State.Settings.VentanaFaltasDias días, las reservas se pausan @State.Settings.DiasBloqueo días. Puedes seguir viendo el mapa.</Banner>
+                <div class="u-status__actions">
+                    <Button Href="/estacionamientos">Reservar de nuevo</Button>
+                    <Button Variant="sec" Href="/reservas">Ver mis reservas</Button>
+                </div>
+            </div>
+            break;
+
+        case PassKind.Finalizada:
+            <PageHead Title="Reserva finalizada" BackHref="/reservas" />
+            <dl class="u-card u-kv">
+                <dt>Cajón</dt><dd>@_r.SlotCodigo · @_r.Ubicacion</dd>
+                <dt>Entrada</dt><dd>@(_r.LlegadaEn is { } e ? MxTime.Hora(e) : "-")</dd>
+                <dt>Salida</dt><dd>@(_r.SalidaEn is { } s ? MxTime.Hora(s) : "-")</dd>
+                @if (_r.LlegadaEn is { } e2 && _r.SalidaEn is { } s2) { <dt>Tiempo</dt><dd>@MxTime.Duracion(s2 - e2)</dd> }
+            </dl>
+            <Button Href="/estacionamientos">Volver al inicio</Button>
+            break;
+
+        case PassKind.Cancelada:
+            <StatusScreen Tone="neutro" Icon="x-circle" Title="Reserva cancelada" Text="@($"Liberaste el cajón {_r.SlotCodigo}. Puedes reservar de nuevo cuando quieras.")">
+                <Actions><Button Href="/estacionamientos">Ver estacionamientos</Button><Button Variant="sec" Href="/reservas">Ver mis reservas</Button></Actions>
+            </StatusScreen>
+            break;
+
+        case PassKind.Reasignada:
+            <StatusScreen Tone="azul" Icon="refresh" Title="Te cambiamos de cajón" Text="@($"El cajón {_r.SlotCodigo} no estaba disponible. Tu reserva continúa en otro cajón.")">
+                <Actions>
+                    <Button Href="@(State.Vigente is { } vg ? $"/reserva/{vg.Id}" : "/reservas")">Ver mi reserva</Button>
+                </Actions>
+            </StatusScreen>
+            break;
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ReservationDetail? _r;
+    private bool _cargando = true;
+    private int _faltas;
+    private Timer? _poll;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        State.NotificationArrived += OnAviso;
+        await RecargarAsync();
+        _cargando = false;
+        // El estado puede cambiar en el servidor (expira, excedida): se revisa cada 20 s además de los avisos en vivo.
+        _poll = new Timer(_ => _ = InvokeAsync(RecargarAsync), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+    }
+
+    private void OnAviso(NotificationItem n) => _ = InvokeAsync(RecargarAsync);
+
+    private async Task RecargarAsync()
+    {
+        try
+        {
+            _r = await Api.GetReservationAsync(Id);
+            if (_r?.Estado == ReservaEstados.Expirada || (_r is not null && ReservationRules.Clasificar(_r, Clock.Now) == PassKind.Expirada))
+                _faltas = ReservationRules.FaltasVigentes(await Api.GetMyStrikesAsync(), Clock.Now);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (e.Destino == ErrorDestino.SesionExpirada) Nav.NavigateTo("/sesion-expirada");
+        }
+        StateHasChanged();
+    }
+
+    public override void Dispose()
+    {
+        State.NotificationArrived -= OnAviso;
+        _poll?.Dispose();
+        base.Dispose();
+    }
+}

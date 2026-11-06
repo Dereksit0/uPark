@@ -1,0 +1,21 @@
+@* Aviso en línea. Kind: info | adv | neg | pos | neutro. Con Href es un enlace completo. *@
+@if (Href is not null)
+{
+    <a class="u-banner u-banner--link @KindClass" href="@Href"><Icon Name="@IconName" Class="u-banner__icon" /><span class="u-grow">@ChildContent</span></a>
+}
+else
+{
+    <div class="u-banner @KindClass" role="@Role"><Icon Name="@IconName" Class="u-banner__icon" /><span class="u-grow">@ChildContent</span></div>
+}
+
+@code {
+    [Parameter] public string Kind { get; set; } = "info";
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Href { get; set; }
+    /// <summary>«alert» para errores que deben anunciarse; «status» para informativos.</summary>
+    [Parameter] public string? Role { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string KindClass => Kind switch { "adv" => "u-banner--adv", "neg" => "u-banner--neg", "pos" => "u-banner--pos", "neutro" => "u-banner--neutro", _ => "" };
+    private string IconName => Icon ?? Kind switch { "adv" => "alert", "neg" => "alert", "pos" => "check-circle", _ => "info" };
+}

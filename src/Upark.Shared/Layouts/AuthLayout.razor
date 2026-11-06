@@ -1,0 +1,25 @@
+@inherits LayoutComponentBase
+@inject AppState State
+
+@* Pantallas de acceso. En ≥1024 px: panel azul con el mensaje de bienvenida (diseño WebLogin). *@
+<div class="u-auth">
+    <a class="u-skip" href="#contenido">Saltar al contenido</a>
+    <aside class="u-auth__hero u-dark" aria-hidden="true">
+        <img src="_content/Upark.Shared/img/logo_white.png" alt="" width="120" />
+        <p class="u-hero-title">Reserva tu cajón antes de llegar</p>
+        <p>Estacionamientos IMM y UMAD. Mira dónde hay lugar, reserva y confirma tu llegada con el QR del cajón.</p>
+    </aside>
+    <div class="u-auth__side">
+        <main id="contenido" class="u-auth__panel">
+            @if (!State.Config.Configurada)
+            {
+                <StatusScreen Tone="neg" Icon="settings" Title="Falta configurar uPark" Text="La aplicación no tiene la dirección del servidor. Consulta docs/SETUP.md." />
+            }
+            else
+            {
+                @Body
+            }
+        </main>
+    </div>
+    <ToastHost />
+</div>

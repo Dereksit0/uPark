@@ -1,0 +1,48 @@
+@page "/avisos/preferencias"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Preferencias de avisos · uPark</PageTitle>
+
+<PageHead Title="Preferencias de avisos" BackHref="/cuenta" />
+
+@if (_prefs is null)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="64" /><Skeleton Height="64" /><Skeleton Height="64" /></div>
+}
+else
+{
+    <div class="u-card u-stack">
+        <Switch Label="Mi reserva está por empezar" Description="15 min antes de que venza tu tolerancia" Value="_prefs.PorEmpezar" ValueChanged="v => Guardar(_prefs with { PorEmpezar = v })" />
+        <Switch Label="Reserva expirada o cancelada" Description="Cuando se libera tu cajón" Value="_prefs.Expirada" ValueChanged="v => Guardar(_prefs with { Expirada = v })" />
+        <Switch Label="Hay lugar disponible" Description="Cuando activas «Avísame»" Value="_prefs.Lugar" ValueChanged="v => Guardar(_prefs with { Lugar = v })" />
+        <Switch Label="Avisos de la universidad" Description="Eventos, cierres y cambios" Value="_prefs.Universidad" ValueChanged="v => Guardar(_prefs with { Universidad = v })" />
+    </div>
+    <Banner Kind="info" Icon="shield">Los avisos de tu reserva activa no se pueden apagar, para que no pierdas tu lugar.</Banner>
+}
+
+@code {
+    private NotifPrefs? _prefs;
+
+    protected override void OnInitialized()
+    {
+        EscucharEstado();
+        _prefs = State.Profile?.NotifPrefs ?? new NotifPrefs();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (State.Profile is null) { try { await State.RefreshProfileAsync(); } catch (UparkException) { } _prefs = State.Profile?.NotifPrefs ?? new NotifPrefs(); }
+    }
+
+    private async Task Guardar(NotifPrefs nuevo)
+    {
+        var anterior = _prefs;
+        _prefs = nuevo;
+        if (!await Run(() => Api.UpdateNotifPrefsAsync(nuevo)))
+        {
+            _prefs = anterior;
+        }
+        else { await State.RefreshProfileAsync(); }
+    }
+}

@@ -1,0 +1,63 @@
+@page "/nueva-contrasena"
+@layout AuthLayout
+@inject IAuthService Auth
+@inject FlowState Flow
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>Nueva contraseña · uPark</PageTitle>
+
+<PageHead Title="Crea tu nueva contraseña" BackHref="/recuperar" Subtitle="Escribe el código que enviamos a tu correo." />
+
+<form class="u-stack" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    @if (_error is not null)
+    {
+        <Banner Kind="neg" Role="alert">@_error</Banner>
+    }
+    <CodeInput @bind-Value="_code" Error="@_errCode" />
+    <div class="u-stack-sm">
+        <PasswordField Label="Nueva contraseña" @bind-Value="_password" Placeholder="Mínimo 8 caracteres" Autocomplete="new-password" Error="@_errPass" Required="true" />
+        <PasswordChecklist Password="@_password" />
+    </div>
+    <Banner Kind="info" Icon="info">Al guardar, cerraremos tus sesiones abiertas en otros dispositivos.</Banner>
+    <Button Type="submit" Loading="_busy">Guardar contraseña</Button>
+</form>
+
+@code {
+    private string? _email, _code, _password, _errCode, _errPass, _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _email = await Flow.GetRecoveryEmailAsync();
+        if (string.IsNullOrEmpty(_email)) Nav.NavigateTo("/recuperar", replace: true);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _errCode = _errPass = _error = null;
+        if (!CodeRules.IsComplete(_code)) _errCode = "Escribe los 6 dígitos del código.";
+        if (!PasswordRules.Check(_password).Valida) _errPass = "La contraseña no cumple los requisitos.";
+        if (_errCode is not null || _errPass is not null || _email is null) return;
+
+        _busy = true;
+        try
+        {
+            await Auth.VerifyRecoveryAsync(_email, _code!);
+            await Auth.UpdatePasswordAsync(_password!);   // también cierra las demás sesiones
+            await Auth.SignOutAsync();                    // se vuelve a iniciar con la contraseña nueva
+            await Flow.ClearRecoveryEmailAsync();
+            Toasts.Success("Contraseña actualizada. Inicia sesión.");
+            Nav.NavigateTo("/login", replace: true);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (ex is UparkException { Codigo: "contrasena_debil" }) _errPass = e.Mensaje;
+            else if (ex is UparkException { Codigo: "codigo_vencido" }) _errCode = "Ese código venció. Pide uno nuevo.";
+            else if (ex is UparkException { Codigo: "codigo_incorrecto" }) _errCode = "Código incorrecto. Revisa el número que te enviamos.";
+            else _error = e.Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

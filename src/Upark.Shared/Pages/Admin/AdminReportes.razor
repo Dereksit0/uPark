@@ -1,0 +1,101 @@
+@page "/admin/reportes"
+@layout AdminLayout
+@inherits UparkPage
+
+<PageTitle>Reportes · Administración uPark</PageTitle>
+
+<div>
+    <h1>Reportes</h1>
+    <p class="u-sub">Incidentes enviados por usuarios</p>
+</div>
+
+@if (_cargando)
+{
+    <div aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="200" /></div>
+}
+else if (_lista.Count == 0)
+{
+    <EmptyState Icon="check-circle" Title="No hay reportes" Text="Cuando un usuario reporte un cajón, aparecerá aquí." />
+}
+else
+{
+    <div class="u-grid u-grid--side" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)">
+        <ul class="u-list u-card u-card--pad0" aria-label="Lista de reportes" data-testid="lista-reportes">
+            @foreach (var r in _lista)
+            {
+                <li>
+                    <button type="button" class="u-list-item" aria-pressed="@(_sel?.Id == r.Id ? "true" : "false")" @onclick="() => _sel = r" style="@(_sel?.Id == r.Id ? "background:#E6ECFA" : null)">
+                        <span class="u-grow"><strong>@r.SlotCodigo · @Tipo(r.Tipo)</strong><br /><span class="u-small u-muted">@r.LotNombre · @r.SectionNombre · @MxTime.HaceCuanto(r.CreatedAt, Clock.Now).ToLowerInvariant()</span></span>
+                        <StatusChip Kind="@r.Estado" />
+                    </button>
+                </li>
+            }
+        </ul>
+
+        <section class="u-card u-stack" aria-labelledby="h-det">
+            @if (_sel is { } d)
+            {
+                <h2 id="h-det">@d.SlotCodigo · @Tipo(d.Tipo)</h2>
+                <p class="u-muted">Reportado por @(d.UsuarioNombre ?? "usuario") · @MxTime.HaceCuanto(d.CreatedAt, Clock.Now).ToLowerInvariant()</p>
+                <dl class="u-kv">
+                    <dt>Ubicación al reportar</dt>
+                    <dd>@if (d.Verificado) { <StatusChip Kind="resuelto" Text="@($"Dentro del estacionamiento · {d.DistanciaM} m")" /> } else { <StatusChip Kind="abierto" Text="@(d.DistanciaM is { } m ? $"Fuera del estacionamiento · {m} m" : "Sin ubicación")" /> }</dd>
+                    <dt>Quién ocupa el cajón</dt><dd>@(d.HayReservaActiva ? "Hay una reserva activa" : "Sin reserva registrada")</dd>
+                    <dt>Cajón asignado al usuario</dt><dd>@(d.CajonNuevo is { } n ? $"{n} (reasignado automáticamente)" : "Sin reasignación")</dd>
+                </dl>
+                @if (d.Estado == "abierto")
+                {
+                    <div class="u-stack-sm">
+                        <Button Icon="car" OnClick='() => ResolverAsync("marcar_ocupado")' Loading="_busy">Marcar cajón ocupado</Button>
+                        <Button Variant="sec" Icon="check-circle" OnClick='() => ResolverAsync("cerrar")' Disabled="_busy">Cerrar reporte</Button>
+                        <Button Variant="peligro-sec" Icon="x-circle" OnClick='() => ResolverAsync("falso")' Disabled="_busy">Marcar reporte como falso</Button>
+                    </div>
+                    <Banner Kind="info" Icon="info">Si el reporte es falso, no se genera falta automática: la decisión es del administrador.</Banner>
+                }
+                else { <p class="u-muted">Este reporte ya está @d.Estado.</p> }
+            }
+            else { <p id="h-det" class="u-muted">Selecciona un reporte para ver el detalle.</p> }
+        </section>
+    </div>
+}
+
+@code {
+    private List<ReportDetail> _lista = new();
+    private ReportDetail? _sel;
+    private bool _cargando = true, _busy;
+
+    private static string Tipo(string t) => t switch { "ocupado" => "Cajón ocupado", "danado" => "Cajón dañado", "qr_ilegible" => "QR ilegible", _ => "Otro problema" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        try
+        {
+            _lista = (await Api.GetReportsAsync()).OrderBy(r => r.Estado == "abierto" ? 0 : 1).ThenByDescending(r => r.CreatedAt).ToList();
+            _sel = _sel is null ? _lista.FirstOrDefault() : _lista.FirstOrDefault(r => r.Id == _sel.Id) ?? _lista.FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        _cargando = false;
+    }
+
+    private async Task ResolverAsync(string accion)
+    {
+        if (_sel is null) return;
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.ResolveReportAsync(_sel.Id, accion, null)))
+            {
+                Toasts.Success(accion switch { "marcar_ocupado" => "Cajón marcado como ocupado.", "falso" => "Reporte marcado como falso.", _ => "Reporte cerrado." });
+                await CargarAsync();
+            }
+        }
+        finally { _busy = false; }
+    }
+}

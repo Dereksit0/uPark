@@ -1,0 +1,45 @@
+@page "/cuenta/privacidad"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Aviso de privacidad · uPark</PageTitle>
+
+<PageHead Title="Aviso de privacidad y términos" BackHref="/cuenta/reglamento" />
+
+<div class="u-card u-stack">
+    <h2>Aviso de privacidad</h2>
+    @if (string.IsNullOrWhiteSpace(State.Settings.TextoPrivacidad))
+    {
+        <Banner Kind="adv" Icon="alert" Role="status">Texto legal por definir. La universidad debe proporcionar y aprobar el aviso de privacidad antes de la publicación.@(State.Profile?.EsAdmin == true ? " Puedes capturarlo en Administración > Configuración." : "")</Banner>
+    }
+    else
+    {
+        <p style="white-space:pre-line">@State.Settings.TextoPrivacidad</p>
+    }
+</div>
+<div class="u-card u-stack">
+    <h2>Términos de uso</h2>
+    @if (string.IsNullOrWhiteSpace(State.Settings.TextoTerminos))
+    {
+        <Banner Kind="adv" Icon="alert" Role="status">Texto legal por definir.</Banner>
+    }
+    else
+    {
+        <p style="white-space:pre-line">@State.Settings.TextoTerminos</p>
+    }
+</div>
+<div class="u-card u-stack">
+    <h2>Qué datos usa uPark</h2>
+    <ul>
+        <li>Cuenta: nombre, correo y contraseña (almacenada de forma cifrada por el servicio de autenticación).</li>
+        <li>Vehículos: placas, tipo y, si lo escribes, número de tarjetón.</li>
+        <li>Reservas y su historial, para operar el servicio y aplicar el reglamento.</li>
+        <li>Ubicación: solo al confirmar llegada o reportar un cajón, para comprobar que estás dentro del estacionamiento. No se guarda tu recorrido.</li>
+        <li>Cámara: solo para leer el QR del cajón; no se toman ni guardan fotos.</li>
+    </ul>
+    <p class="u-hint">Las reservas se anonimizan después del periodo de retención configurado. Al eliminar tu cuenta se borran tus datos personales y tus reservas quedan sin nombre.</p>
+</div>
+
+@code {
+    protected override void OnInitialized() => EscucharEstado();
+}

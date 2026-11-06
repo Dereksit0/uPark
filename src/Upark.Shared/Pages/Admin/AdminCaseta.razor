@@ -1,0 +1,117 @@
+@page "/admin/caseta"
+@layout AdminLayout
+@inherits UparkPage
+
+<PageTitle>Validar en caseta · Administración uPark</PageTitle>
+
+<div>
+    <h1>Validar en caseta</h1>
+    <p class="u-sub">Busca por placas para confirmar reserva y tipo de acceso</p>
+</div>
+
+<form class="u-card u-row" @onsubmit="BuscarAsync" @onsubmit:preventDefault novalidate style="align-items:flex-end">
+    <div class="u-grow"><TextField Label="Placas" @bind-Value="_placas" Icon="car" Placeholder="ABC-123-D" Autocomplete="off" AutoCapitalize="characters" MaxLength="12" /></div>
+    <Button Type="submit" Block="false" Icon="search" Loading="_buscando" data-testid="buscar">Buscar</Button>
+</form>
+
+@if (_buscado)
+{
+    <section class="u-card u-stack" aria-labelledby="h-res">
+        <h2 id="h-res">Resultado</h2>
+        @if (_resultados.Count == 0)
+        {
+            <Banner Kind="adv" Icon="alert" Role="status">No encontramos una reserva para esas placas hoy ni mañana. Revisa el tipo de acceso con el tarjetón o registra al visitante según el procedimiento de caseta.</Banner>
+        }
+        @foreach (var r in _resultados)
+        {
+            var valida = r.Vigente;
+            <div class="u-stack-sm" data-testid="resultado">
+                <div class="u-row u-wrap">
+                    <StatusChip Kind="@(valida ? "activa" : "cancelada")" Text="@(valida ? "Reserva válida" : "Sin reserva vigente")" />
+                    @if (r.Estado == ReservaEstados.Pendiente) { <span class="u-small u-muted">Aún no escanea el QR</span> }
+                    else { <StatusChip Kind="@r.Estado" /> }
+                </div>
+                <dl class="u-kv">
+                    <dt>Usuario</dt><dd>@(r.UsuarioNombre ?? "Cuenta eliminada")</dd>
+                    <dt>Acceso</dt><dd>@(r.TipoAcceso == "invitado" ? "Invitado" : "Tarjetón")@(string.IsNullOrEmpty(r.TarjetonNum) ? "" : $" {r.TarjetonNum}")</dd>
+                    <dt>Cajón</dt><dd>@r.SlotCodigo · @r.LotNombre · @r.SectionNombre</dd>
+                    <dt>Horario</dt><dd>@MxTime.HorarioReserva(r.Inicio, r.Fin, Clock.Now)</dd>
+                    <dt>Tolerancia</dt><dd>Hasta las @MxTime.Hora(r.ToleranciaHasta)</dd>
+                </dl>
+                <div class="u-row u-row--wrap">
+                    @if (r.Estado == ReservaEstados.Pendiente)
+                    {
+                        <Button Block="false" Icon="check-circle" OnClick="() => ConfirmarAsync(r)" Loading="@(_confirmando == r.Id)" data-testid="confirmar-llegada">Confirmar llegada</Button>
+                    }
+                    <Button Variant="sec" Block="false" Icon="alert" Href="/admin/reportes">Reportar problema</Button>
+                </div>
+            </div>
+            <hr style="border:0;border-top:1px solid var(--borde);width:100%" />
+        }
+    </section>
+}
+
+<section class="u-card u-stack" aria-labelledby="h-hoy">
+    <h2 id="h-hoy">Reservas de hoy</h2>
+    <div class="u-table-wrap">
+        <table class="u-table">
+            <thead><tr><th>Hora</th><th>Placas</th><th>Cajón</th><th>Estado</th></tr></thead>
+            <tbody>
+                @foreach (var r in _hoy)
+                {
+                    <tr><td>@MxTime.Hora(r.Inicio)</td><td>@r.Placas</td><td>@r.LotNombre · @r.SlotCodigo</td><td><StatusChip Kind="@r.Estado" /></td></tr>
+                }
+                @if (_hoy.Count == 0) { <tr><td colspan="4" class="u-muted">Sin reservas hoy.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    private string? _placas;
+    private bool _buscando, _buscado;
+    private Guid? _confirmando;
+    private List<ReservationDetail> _resultados = new(), _hoy = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        await CargarHoyAsync();
+    }
+
+    private async Task CargarHoyAsync()
+    {
+        try
+        {
+            var ini = MxTime.FromMx(MxTime.Fecha(Clock.Now), TimeSpan.Zero);
+            _hoy = (await Api.GetAdminReservationsAsync(ini, ini.AddDays(1), null, null)).OrderByDescending(r => r.Inicio).Take(30).ToList();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+    }
+
+    private async Task BuscarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_placas)) return;
+        _buscando = true;
+        try
+        {
+            if (await Run(async () => _resultados = (await Api.FindReservationsByPlateAsync(_placas!)).ToList())) _buscado = true;
+        }
+        finally { _buscando = false; }
+    }
+
+    private async Task ConfirmarAsync(ReservationDetail r)
+    {
+        _confirmando = r.Id;
+        try
+        {
+            if (await Run(() => Api.StaffConfirmArrivalAsync(r.Id, "Confirmada en caseta")))
+            {
+                Toasts.Success($"Llegada confirmada en {r.SlotCodigo}.");
+                await BuscarAsync();
+                await CargarHoyAsync();
+            }
+        }
+        finally { _confirmando = null; }
+    }
+}

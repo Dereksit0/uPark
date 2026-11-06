@@ -1,0 +1,21 @@
+@* Encabezado de pantalla: botón Volver + un único <h1>. *@
+<div class="u-pagehead">
+    @if (BackHref is not null)
+    {
+        <a class="u-iconbtn" href="@BackHref" aria-label="@BackLabel"><Icon Name="back" Size="24" /></a>
+    }
+    <h1 class="u-grow">@Title</h1>
+    @Actions
+</div>
+@if (Subtitle is not null)
+{
+    <p class="u-sub">@Subtitle</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public string BackLabel { get; set; } = "Volver";
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

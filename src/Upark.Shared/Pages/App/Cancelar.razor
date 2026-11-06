@@ -1,0 +1,47 @@
+@page "/reserva/{Id:guid}/cancelar"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Cancelar reserva · uPark</PageTitle>
+
+<h1 class="u-sr">Cancelar reserva</h1>
+<div class="u-stack" aria-hidden="@(_abierto ? "true" : null)">
+    <Skeleton Height="120" />
+</div>
+
+<Dialog Open="_abierto" Title="¿Cancelar la reserva?" ConfirmText="Cancelar reserva" CancelText="Mantener reserva" Danger="true" Busy="_busy"
+        OnConfirm="CancelarAsync" OnCancel="Volver">
+    Liberarás el cajón @(_r?.SlotCodigo) de inmediato para otros estudiantes. Puedes reservar de nuevo cuando quieras.
+</Dialog>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private ReservationDetail? _r;
+    private bool _abierto, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _r = await Api.GetReservationAsync(Id); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        if (_r is null || _r.Estado != ReservaEstados.Pendiente) { Nav.NavigateTo($"/reserva/{Id}", replace: true); return; }
+        _abierto = true;
+    }
+
+    private void Volver() => Nav.NavigateTo($"/reserva/{Id}", replace: true);
+
+    private async Task CancelarAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.CancelReservationAsync(Id)))
+            {
+                await State.RefreshVigenteAsync();
+                Toasts.Success("Reserva cancelada.");
+                Nav.NavigateTo("/reservas", replace: true);
+            }
+            else { _abierto = false; Nav.NavigateTo($"/reserva/{Id}", replace: true); }
+        }
+        finally { _busy = false; }
+    }
+}

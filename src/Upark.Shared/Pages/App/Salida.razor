@@ -1,0 +1,69 @@
+@page "/reserva/{Id:guid}/salida"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Salida · uPark</PageTitle>
+
+@if (_hecha && _r is not null)
+{
+    <div class="u-status" data-testid="salida-ok">
+        <span class="u-status__icon u-status__icon--pos"><Icon Name="check-circle" Size="40" /></span>
+        <h1>Cajón liberado</h1>
+        <p>Gracias por avisar. @_r.SlotCodigo ya está disponible para otros.</p>
+        <dl class="u-card u-kv u-status__body">
+            <dt>Cajón</dt><dd>@_r.SlotCodigo · @_r.Ubicacion</dd>
+            <dt>Entrada</dt><dd>@(_r.LlegadaEn is { } e ? MxTime.Hora(e) : "-")</dd>
+            <dt>Salida</dt><dd>@(_r.SalidaEn is { } s ? MxTime.Hora(s) : MxTime.Hora(Clock.Now))</dd>
+            @if (_r.LlegadaEn is { } e2) { <dt>Tiempo</dt><dd>@MxTime.Duracion((_r.SalidaEn ?? Clock.Now) - e2)</dd> }
+        </dl>
+        <div class="u-status__actions">
+            <Button Href="/estacionamientos">Volver al inicio</Button>
+            <Button Variant="sec" Href="/reservas">Ver mis reservas</Button>
+        </div>
+    </div>
+}
+else if (_r is null)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="60%" /><Skeleton Height="120" /></div>
+}
+else
+{
+    <div class="u-status" data-testid="salida">
+        <span class="u-status__icon"><Icon Name="car" Size="40" /></span>
+        <h1>¿Ya sacaste tu auto?</h1>
+        <p>Liberaremos @_r.SlotCodigo para que otros puedan usarlo.</p>
+        <div class="u-status__actions">
+            <Button OnClick="SalirAsync" Loading="_busy" Disabled="@(!State.Online)" data-testid="si-me-fui">Sí, ya me fui</Button>
+            <Button Variant="sec" Href="@($"/reserva/{Id}")">Todavía estoy aquí</Button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private ReservationDetail? _r;
+    private bool _busy, _hecha;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try { _r = await Api.GetReservationAsync(Id); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        if (_r is null || _r.Estado is not (ReservaEstados.Activa or ReservaEstados.Excedida)) Nav.NavigateTo($"/reserva/{Id}", replace: true);
+    }
+
+    private async Task SalirAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.CheckoutReservationAsync(Id)))
+            {
+                _r = await Api.GetReservationAsync(Id) ?? _r;
+                await State.RefreshVigenteAsync();
+                _hecha = true;
+            }
+        }
+        finally { _busy = false; }
+    }
+}

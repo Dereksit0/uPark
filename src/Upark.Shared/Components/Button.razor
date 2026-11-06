@@ -1,0 +1,57 @@
+@* Botón primario / secundario / peligro. Con Href se pinta como enlace (misma apariencia). Alto mínimo 48 px. *@
+@if (Href is not null && !Disabled)
+{
+    <a href="@Href" class="@Css" @attributes="Attrs">@Inner</a>
+}
+else
+{
+    <button type="@Type" class="@Css" disabled="@(Disabled || Loading)" aria-busy="@(Loading ? "true" : null)" @onclick="Click" @attributes="Attrs">@Inner</button>
+}
+
+@code {
+    /// <summary>primario | sec | peligro | peligro-sec | ghost</summary>
+    [Parameter] public string Variant { get; set; } = "primario";
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string Type { get; set; } = "button";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public bool Block { get; set; } = true;
+    [Parameter] public bool Small { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attrs { get; set; }
+
+    private string Css => string.Join(' ', new[]
+    {
+        "u-btn",
+        Variant switch { "sec" => "u-btn--sec", "peligro" => "u-btn--peligro", "peligro-sec" => "u-btn--peligro-sec", "ghost" => "u-btn--ghost", _ => null },
+        Block ? "u-btn--block" : null,
+        Small ? "u-btn--sm" : null,
+        Class,
+    }.Where(x => !string.IsNullOrEmpty(x)));
+
+    private RenderFragment Inner => __builder =>
+    {
+        if (Loading)
+        {
+            __builder.OpenElement(0, "span");
+            __builder.AddAttribute(1, "class", "u-spin");
+            __builder.AddAttribute(2, "aria-hidden", "true");
+            __builder.CloseElement();
+        }
+        else if (Icon is not null)
+        {
+            __builder.OpenComponent<Upark.Shared.Components.Icon>(3);
+            __builder.AddAttribute(4, "Name", Icon);
+            __builder.CloseComponent();
+        }
+        __builder.AddContent(5, ChildContent);
+    };
+
+    private async Task Click(MouseEventArgs e)
+    {
+        if (!Disabled && !Loading) await OnClick.InvokeAsync(e);
+    }
+}

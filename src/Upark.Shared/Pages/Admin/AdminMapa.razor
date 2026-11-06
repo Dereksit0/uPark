@@ -1,0 +1,189 @@
+@page "/admin/mapa"
+@layout AdminLayout
+@inherits UparkPage
+@inject IRealtimeClient Realtime
+
+<PageTitle>Mapa en vivo · Administración uPark</PageTitle>
+
+<div class="u-row u-row--between u-row--wrap">
+    <div>
+        <h1>Mapa en vivo</h1>
+        <p class="u-sub">Se actualiza solo · los cambios manuales quedan en la bitácora</p>
+    </div>
+    <span class="u-live @(_vivo ? null : "u-live--off")"><span class="u-live__dot" aria-hidden="true"></span>@(_vivo ? "En vivo" : "Actualizando")</span>
+</div>
+
+<div class="u-pills" role="group" aria-label="Sección">
+    @foreach (var s in State.Sections.OrderBy(x => State.LotById(x.LotId)?.Nombre).ThenBy(x => x.Nombre))
+    {
+        <button type="button" class="u-pill" aria-pressed="@(s.Id == _secId ? "true" : "false")" @onclick="() => ElegirSeccionAsync(s.Id)">@(State.LotById(s.LotId)?.Nombre) · @s.Nombre</button>
+    }
+</div>
+
+@if (_cargando)
+{
+    <div aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="360" /></div>
+}
+else
+{
+    <div class="u-grid u-grid--side">
+        <div class="u-stack">
+            <SlotMap Layout="_layout" SelectedId="_sel?.Id" OnSelect="ElegirAsync" />
+            <MapLegend />
+        </div>
+        <aside class="u-card u-stack" aria-label="Detalle del cajón" data-testid="admin-detalle">
+            @if (_sel is { } s)
+            {
+                <div class="u-row u-row--between"><div class="u-slotcode">@s.Codigo</div><StatusChip Kind="@s.Estado" /></div>
+                <p class="u-muted u-small">@Titulo · fila @(SlotLayout.Parse(s.Codigo)?.Fila ?? "-")</p>
+                @if (_prox is { } p)
+                {
+                    <p class="u-small"><strong>Reserva:</strong> @MxTime.HorarioReserva(p.Inicio, p.Fin, Clock.Now), @(p.UsuarioNombre ?? "usuario") · @p.Placas</p>
+                }
+                else { <p class="u-small u-muted">Sin reservas vigentes en este cajón.</p> }
+                @if (s.Estado == SlotEstados.Mantenimiento)
+                {
+                    <Button Variant="sec" Icon="wrench" OnClick='() => CambiarAsync("activo")' Disabled="@(!Admin)">Quitar mantenimiento</Button>
+                }
+                else
+                {
+                    @if (_manual) { <Button Variant="sec" Icon="check-circle" OnClick='() => CambiarAsync("liberar")'>Marcar libre</Button> }
+                    else { <Button Variant="sec" Icon="car" OnClick='() => CambiarAsync("ocupado")' data-testid="marcar-ocupado">Marcar ocupado</Button> }
+                    @if (Admin) { <Button Variant="sec" Icon="wrench" OnClick='() => CambiarAsync("mantenimiento")'>Poner en mantenimiento</Button> }
+                }
+                @if (Admin) { <Button Variant="ghost" Icon="qr" OnClick="() => _rotar = true">Rotar QR del cajón</Button> }
+                <h3>Últimos eventos</h3>
+                <ul class="u-stack-sm" style="list-style:none;padding:0;margin:0">
+                    @foreach (var e in _eventos)
+                    {
+                        <li class="u-small"><span class="u-muted u-mono">@MxTime.Hora(e.CreatedAt)</span> · @Evento(e.Accion)</li>
+                    }
+                    @if (_eventos.Count == 0) { <li class="u-small u-muted">Sin eventos recientes.</li> }
+                </ul>
+            }
+            else { <p class="u-muted">Selecciona un cajón del plano.</p> }
+        </aside>
+    </div>
+}
+
+<Dialog @bind-Open="_rotar" Title="@($"¿Rotar el QR de {_sel?.Codigo}?")" ConfirmText="Rotar QR" Danger="true" Busy="_busy" OnConfirm="RotarAsync">
+    El QR impreso actual dejará de funcionar. Tendrás que imprimir y pegar el nuevo desde «Hoja de QR».
+</Dialog>
+
+@code {
+    private List<SlotInfo> _slots = new();
+    private SlotLayoutResult _layout = new(Array.Empty<PositionedSlot>(), 0, 0);
+    private SlotInfo? _sel;
+    private ReservationDetail? _prox;
+    private List<SlotEvent> _eventos = new();
+    private Guid _secId;
+    private bool _cargando = true, _vivo, _rotar, _busy, _manual;
+
+    private bool Admin => State.Profile?.EsAdmin == true;
+    private string Titulo => State.SectionById(_secId) is { } s ? $"{State.LotById(s.LotId)?.Nombre} · {s.Nombre}" : "";
+
+    private static string Evento(string a) => a switch
+    {
+        "creada" => "Reservado",
+        "llegada_qr" => "Llegada confirmada con QR y GPS",
+        "llegada_manual" => "Llegada confirmada con código y GPS",
+        "llegada_caseta" => "Llegada confirmada en caseta",
+        "salida" => "Reserva finalizada · salida confirmada",
+        "cancelada" => "Reserva cancelada",
+        "expirada" => "Reserva expirada",
+        "excedida" => "Reserva excedida",
+        "extendida" => "Reserva extendida",
+        "reasignada" => "Reserva reasignada",
+        "cajon_ocupado" => "Marcado ocupado manualmente",
+        "cajon_liberar" => "Liberado manualmente",
+        "cajon_mantenimiento" => "Puesto en mantenimiento",
+        "cajon_activo" => "Mantenimiento terminado",
+        "rotar_qr" => "QR rotado",
+        _ => a.Replace('_', ' '),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        Realtime.SlotChanged += OnSlot;
+        Realtime.ConnectionChanged += OnConn;
+        if (State.Sections.Count == 0) { try { await State.LoadCatalogAsync(); } catch (UparkException) { } }
+        _secId = State.Sections.OrderBy(x => State.LotById(x.LotId)?.Nombre).ThenBy(x => x.Nombre).FirstOrDefault()?.Id ?? Guid.Empty;
+        await CargarAsync();
+    }
+
+    private async Task ElegirSeccionAsync(Guid id)
+    {
+        _secId = id; _sel = null; _prox = null; _eventos = new();
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        try { _slots = (await Api.GetSlotMapAsync(_secId)).ToList(); _layout = SlotLayout.Calcular(_slots); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        _cargando = false;
+    }
+
+    private async Task ElegirAsync(SlotInfo s)
+    {
+        _sel = s;
+        _manual = false;
+        try
+        {
+            _prox = (await Api.GetSlotReservationsAsync(s.Id)).FirstOrDefault();
+            _eventos = (await Api.GetSlotEventsAsync(s.Id)).ToList();
+            _manual = s.Estado == SlotEstados.Ocupado && _prox is null;
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+    }
+
+    private async Task CambiarAsync(string accion)
+    {
+        if (_sel is null) return;
+        if (await Run(() => Api.SetSlotEstadoAsync(_sel.Id, accion)))
+        {
+            Toasts.Success("Listo. Quedó registrado en la bitácora.");
+            await CargarAsync();
+            var id = _sel.Id;
+            _sel = _slots.FirstOrDefault(x => x.Id == id);
+            if (_sel is not null) await ElegirAsync(_sel);
+        }
+    }
+
+    private async Task RotarAsync()
+    {
+        if (_sel is null) return;
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.RotateQrAsync(_sel.Id)))
+            {
+                _rotar = false;
+                Toasts.Success("QR rotado. Imprime el nuevo desde «Hoja de QR».");
+                _eventos = (await Api.GetSlotEventsAsync(_sel.Id)).ToList();
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private void OnSlot(SlotLiveChange c)
+    {
+        var i = _slots.FindIndex(s => s.Id == c.SlotId);
+        if (i < 0) return;
+        _slots[i] = _slots[i] with { Estado = c.Estado, Hasta = c.Hasta };
+        _layout = SlotLayout.Calcular(_slots);
+        if (_sel?.Id == c.SlotId) _sel = _slots[i];
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnConn(bool v) { _vivo = v; _ = InvokeAsync(StateHasChanged); }
+
+    public override void Dispose()
+    {
+        Realtime.SlotChanged -= OnSlot;
+        Realtime.ConnectionChanged -= OnConn;
+        base.Dispose();
+    }
+}

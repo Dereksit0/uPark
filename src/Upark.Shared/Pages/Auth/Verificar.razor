@@ -1,0 +1,110 @@
+@page "/verificar"
+@layout AuthLayout
+@implements IDisposable
+@inject IAuthService Auth
+@inject AppState State
+@inject FlowState Flow
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>Verificar correo · uPark</PageTitle>
+
+<PageHead Title="Revisa tu correo" BackHref="/registro" />
+<p class="u-sub">Enviamos un código de 6 dígitos a <strong>@EmailRules.Mask(_email)</strong>. Vence en 10 minutos.</p>
+
+<form class="u-stack" @onsubmit="VerifyAsync" @onsubmit:preventDefault novalidate>
+    <CodeInput @bind-Value="_code" Error="@_error" OnComplete="_ => VerifyAsync()" />
+    <p class="u-small u-muted" aria-live="polite">
+        ¿No llegó?
+        @if (_cooldown > 0)
+        {
+            <span>Puedes pedir otro en @MxTime.Mmss(TimeSpan.FromSeconds(_cooldown))</span>
+        }
+    </p>
+    <div class="u-row u-row--wrap">
+        <Button Variant="ghost" Block="false" Small="true" Disabled="@(_cooldown > 0)" Loading="_resending" OnClick="ResendAsync">Reenviar código</Button>
+        <a href="/registro">Cambiar correo</a>
+    </div>
+    <Banner Kind="info" Icon="info">Revisa también la carpeta de spam.</Banner>
+    <Button Type="submit" Loading="_busy" Disabled="@(!CodeRules.IsComplete(_code) || _agotado)">Verificar y continuar</Button>
+</form>
+
+@code {
+    private const int MaxIntentos = 5;
+    private string? _email, _code, _error;
+    private bool _busy, _resending, _agotado;
+    private int _cooldown = 60, _intentos;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _email = await Flow.GetPendingEmailAsync();
+        if (string.IsNullOrEmpty(_email))
+        {
+            Nav.NavigateTo("/registro", replace: true);
+            return;
+        }
+        _timer = new Timer(_ => _ = InvokeAsync(Tick), null, 1000, 1000);
+    }
+
+    private void Tick()
+    {
+        if (_cooldown > 0) { _cooldown--; StateHasChanged(); }
+    }
+
+    private async Task VerifyAsync()
+    {
+        if (_busy || !CodeRules.IsComplete(_code) || _email is null) return;
+        if (_agotado) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Auth.VerifySignUpAsync(_email, _code!);
+            await Flow.ClearPendingEmailAsync();
+            await State.LoadSessionDataAsync();
+            Nav.NavigateTo("/acceso", replace: true);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            _intentos++;
+            var e = ErrorCatalog.Desde(ex);
+            var restan = MaxIntentos - _intentos;
+            if (ex is UparkException { Codigo: "codigo_vencido" })
+                _error = "Ese código venció. Pide uno nuevo.";
+            else if (ex is OfflineException)
+                _error = e.Mensaje;
+            else if (restan <= 0)
+            {
+                _agotado = true;
+                _error = "Demasiados intentos. Pide un código nuevo.";
+            }
+            else
+                _error = $"Código incorrecto. Te {(restan == 1 ? "queda 1 intento" : $"quedan {restan} intentos")}.";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ResendAsync()
+    {
+        if (_email is null) return;
+        _resending = true;
+        try
+        {
+            await Auth.ResendSignUpCodeAsync(_email);
+            Toasts.Success("Te enviamos un código nuevo.");
+            _cooldown = 60;
+            _intentos = 0;
+            _agotado = false;
+            _error = null;
+            _code = null;
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            Toasts.Error(ErrorCatalog.Desde(ex).Mensaje);
+        }
+        finally { _resending = false; }
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

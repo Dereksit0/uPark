@@ -1,0 +1,45 @@
+@* Hoja inferior (móvil) / diálogo centrado. Cierra con Escape o tocando fuera. role="dialog". *@
+@if (Open)
+{
+    <div class="u-overlay" @onclick="Close" @onkeydown="OnKey">
+        <div class="u-sheet" role="dialog" aria-modal="true" aria-labelledby="@_titleId" tabindex="-1" @ref="_el" @onclick:stopPropagation="true" @onkeydown="OnKey">
+            <div class="u-sheet__grip" aria-hidden="true"></div>
+            <h2 id="@_titleId">@Title</h2>
+            @ChildContent
+        </div>
+    </div>
+}
+
+@code {
+    private static int _seq;
+    private readonly string _titleId = "sh" + Interlocked.Increment(ref _seq);
+    private ElementReference _el;
+    private bool _wasOpen;
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open && !_wasOpen)
+        {
+            try { await _el.FocusAsync(); } catch (InvalidOperationException) { }
+        }
+        _wasOpen = Open;
+    }
+
+    private async Task Close()
+    {
+        Open = false;
+        await OpenChanged.InvokeAsync(false);
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await Close();
+    }
+}

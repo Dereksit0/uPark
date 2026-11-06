@@ -1,0 +1,25 @@
+@typeparam T
+
+<div class="u-seg @(Full ? "u-seg--full" : null)" role="group" aria-label="@AriaLabel">
+    @foreach (var o in Options)
+    {
+        var sel = EqualityComparer<T>.Default.Equals(o.Value, Value);
+        <button type="button" class="u-seg__btn" aria-pressed="@(sel ? "true" : "false")" disabled="@o.Disabled" @onclick="() => Pick(o.Value)">@o.Label</button>
+    }
+</div>
+
+@code {
+    public sealed record Option(T Value, string Label, bool Disabled = false);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Option> Options { get; set; } = Array.Empty<Option>();
+    [Parameter] public T? Value { get; set; }
+    [Parameter] public EventCallback<T> ValueChanged { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public bool Full { get; set; } = true;
+
+    private async Task Pick(T v)
+    {
+        Value = v;
+        await ValueChanged.InvokeAsync(v);
+    }
+}

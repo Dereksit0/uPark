@@ -1,0 +1,173 @@
+@page "/estacionamientos"
+@layout AppLayout
+@inherits UparkPage
+@inject IRealtimeClient Realtime
+
+<PageTitle>Estacionamientos · uPark</PageTitle>
+
+<div class="u-row u-row--between">
+    <div class="u-grow">
+        <p class="u-small u-muted">Hola, @Nombre · @(State.Profile?.EsInvitado == true ? "acceso como invitado" : "acceso con tarjetón")</p>
+        <h1>¿Dónde te estacionas?</h1>
+    </div>
+    <a class="u-iconbtn u-iconbtn--solid" href="/avisos" aria-label="@(State.Unread > 0 ? $"Avisos, {State.Unread} sin leer" : "Avisos")">
+        <Icon Name="bell" Size="22" />
+        @if (State.Unread > 0) { <span class="u-badge" aria-hidden="true">@(State.Unread > 9 ? "9+" : State.Unread.ToString())</span> }
+    </a>
+</div>
+
+@if (State.Profile?.Bloqueado(Clock.Now) == true)
+{
+    <Banner Kind="adv" Role="status" Href="/cuenta/ayuda">Reservas pausadas hasta el @MxTime.DiaMes(State.Profile.BloqueadoHasta ?? Clock.Now). Puedes ver el mapa y la disponibilidad.</Banner>
+}
+@if (State.Vigente is { } v)
+{
+    <a class="u-card u-card--link" href="/reserva/@v.Id" data-testid="banner-reserva">
+        <Icon Name="car" Size="24" />
+        <span class="u-grow">
+            <strong>Tu reserva @v.SlotCodigo · @v.Ubicacion</strong><br />
+            <span class="u-muted u-small">@Estado(v)</span>
+        </span>
+        <Icon Name="chevron-right" />
+    </a>
+}
+@foreach (var a in _avisos)
+{
+    <Banner Kind="info" Icon="megaphone" Role="status"><strong>Aviso de la universidad:</strong> @a.Mensaje</Banner>
+}
+
+@if (State.CountsFromCache && State.CountsAt is { } at)
+{
+    <Banner Kind="neutro" Icon="wifi-off" Role="status">Sin conexión · datos de hace @MxTime.Duracion(Clock.Now - at)</Banner>
+}
+
+@if (_cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite" data-testid="cargando">
+        <span class="u-sr">Cargando disponibilidad</span>
+        <Skeleton Height="28" Width="50%" />
+        <Skeleton Height="72" />
+        <Skeleton Height="72" />
+        <Skeleton Height="28" Width="50%" />
+        <Skeleton Height="72" />
+        <Skeleton Height="72" />
+    </div>
+}
+else if (State.Lots.Count == 0 || State.Counts.Count == 0)
+{
+    <StatusScreen Tone="neutro" Icon="@(State.Online ? "alert" : "wifi-off")" Title="@(State.Online ? "Algo salió mal" : "Sin conexión")"
+                  Text="@(State.Online ? "No pudimos cargar la información. Revisa tu conexión y vuelve a intentar." : "Conéctate a internet para ver la disponibilidad.")" TestId="error-carga">
+        <Actions>
+            <Button OnClick="CargarAsync" Icon="refresh">Reintentar</Button>
+            <Button Variant="sec" Href="/cuenta/ayuda">Ir a Ayuda</Button>
+        </Actions>
+    </StatusScreen>
+}
+else
+{
+    @foreach (var lot in State.Lots.Where(l => l.Activo))
+    {
+        var secs = State.SectionsOf(lot.Id).ToList();
+        var libres = secs.Sum(s => State.CountOf(s.Id)?.Libres ?? 0);
+        var total = secs.Sum(s => State.CountOf(s.Id)?.Total ?? 0);
+        var abierto = State.Abierto(lot.Id);
+        <section class="u-lot" aria-labelledby="lot-@lot.Id">
+            <div class="u-lot__head">
+                <h2 id="lot-@lot.Id">Estacionamiento @lot.Nombre</h2>
+                <span class="u-small u-strong"><span data-testid="libres-@lot.Nombre">@libres libres de @total</span></span>
+            </div>
+            @if (!abierto.Abierto)
+            {
+                <Banner Kind="neutro" Icon="moon" Role="status">
+                    Cerrado ahora@(abierto.AbreEn is { } ab ? $" · abre {MxTime.DiaRelativo(ab, Clock.Now).ToLowerInvariant()} a las {MxTime.Hora(ab)}" : "").
+                </Banner>
+            }
+            @foreach (var s in secs)
+            {
+                var c = State.CountOf(s.Id);
+                var l = c?.Libres ?? 0;
+                var t = c?.Total ?? 0;
+                var nivel = OccupancyRules.Nivel(l, t);
+                <a class="u-sec" href="/estacionamiento/@Slug(lot.Nombre)/@s.Id" data-testid="seccion-@lot.Nombre-@s.Nombre">
+                    <span class="u-grow">
+                        <strong>@s.Nombre</strong><br />
+                        <span class="u-small u-muted">@l libres de @t</span>
+                        <span class="u-sec__bar @(nivel == OcupacionNivel.CasiLleno ? "u-sec__bar--adv" : nivel == OcupacionNivel.Lleno ? "u-sec__bar--neg" : null)" aria-hidden="true"><span style="width:@(t == 0 ? 0 : (int)Math.Round(100.0 * l / t))%"></span></span>
+                    </span>
+                    <StatusChip Kind="@(nivel switch { OcupacionNivel.HayLugar => "hay_lugar", OcupacionNivel.CasiLleno => "casi_lleno", _ => "lleno" })" />
+                    <Icon Name="chevron-right" />
+                </a>
+            }
+        </section>
+    }
+    <p class="u-center u-small u-muted">
+        Disponibilidad según la app ·
+        <span class="u-live @(_vivo ? null : "u-live--off")"><span class="u-live__dot" aria-hidden="true"></span>@(_vivo ? "En vivo" : "Actualizando cada minuto")</span>
+    </p>
+}
+
+@code {
+    private bool _cargando = true, _vivo;
+    private List<Announcement> _avisos = new();
+    private Timer? _poll;
+    private CancellationTokenSource? _debounce;
+
+    private string Nombre => State.Profile?.Nombre?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+    private static string Slug(string n) => n.ToLowerInvariant().Replace(' ', '-');
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        Realtime.SlotChanged += OnSlot;
+        Realtime.ConnectionChanged += OnConn;
+        await CargarAsync();
+        _poll = new Timer(_ => _ = InvokeAsync(RefrescarAsync), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = State.Counts.Count == 0;
+        StateHasChanged();
+        try
+        {
+            if (State.Lots.Count == 0 || State.Counts.Count == 0 || State.CountsFromCache) await State.LoadCatalogAsync();
+            else await State.RefreshCountsAsync();
+            await State.RefreshVigenteAsync();
+            _avisos = (await Api.GetAnnouncementsAsync()).ToList();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { /* la plantilla muestra el estado de error / sin conexión */ }
+        _cargando = false;
+    }
+
+    private async Task RefrescarAsync()
+    {
+        try { await State.RefreshCountsAsync(); } catch (UparkException) { }
+    }
+
+    private void OnSlot(SlotLiveChange c)
+    {
+        // Muchos cambios seguidos se agrupan en una sola recarga de contadores.
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        var t = _debounce.Token;
+        _ = Task.Delay(1200, t).ContinueWith(async _ => { if (!t.IsCancellationRequested) await InvokeAsync(RefrescarAsync); }, TaskScheduler.Default);
+    }
+
+    private void OnConn(bool v) { _vivo = v; _ = InvokeAsync(StateHasChanged); }
+
+    private string Estado(ReservationDetail v) => v.Estado switch
+    {
+        ReservaEstados.Activa => $"Estás en tu cajón · termina {MxTime.Hora(v.Fin)}",
+        ReservaEstados.Excedida => "Pasó tu hora · extiende o libera el cajón",
+        _ => Clock.Now < v.Inicio ? $"Empieza a las {MxTime.Hora(v.Inicio)}" : $"Llega antes de {MxTime.Hora(v.ToleranciaHasta)}",
+    };
+
+    public override void Dispose()
+    {
+        Realtime.SlotChanged -= OnSlot;
+        Realtime.ConnectionChanged -= OnConn;
+        _poll?.Dispose();
+        _debounce?.Cancel();
+        base.Dispose();
+    }
+}

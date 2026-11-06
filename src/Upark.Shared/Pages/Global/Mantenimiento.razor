@@ -1,0 +1,28 @@
+@page "/mantenimiento"
+@layout PlainLayout
+@inject AppState State
+@inject NavigationManager Nav
+
+<PageTitle>uPark está en mantenimiento</PageTitle>
+
+<StatusScreen Tone="adv" Icon="wrench" Title="uPark está en mantenimiento" Text="Volvemos en unos minutos. Tus reservas no se pierden." TestId="mantenimiento">
+    <Actions>
+        <Button Icon="refresh" OnClick="ReintentarAsync" Loading="_busy">Reintentar</Button>
+        <Button Variant="sec" Href="/cuenta/ayuda">Ir a Ayuda</Button>
+    </Actions>
+</StatusScreen>
+
+@code {
+    private bool _busy;
+
+    private async Task ReintentarAsync()
+    {
+        _busy = true;
+        try
+        {
+            Nav.NavigateTo("/", forceLoad: true);
+            await Task.CompletedTask;
+        }
+        finally { _busy = false; }
+    }
+}

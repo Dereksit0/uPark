@@ -1,0 +1,139 @@
+@page "/admin"
+@layout AdminLayout
+@inherits UparkPage
+@inject IRealtimeClient Realtime
+
+<PageTitle>Resumen de hoy · Administración uPark</PageTitle>
+
+<div>
+    <h1>Resumen de hoy</h1>
+    <p class="u-sub">@MxTime.DiaLargo(Clock.Now) · ocupación según la app</p>
+</div>
+
+@if (_cargando)
+{
+    <div class="u-grid u-grid--4" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="96" /><Skeleton Height="96" /><Skeleton Height="96" /><Skeleton Height="96" /></div>
+}
+else if (_error)
+{
+    <StatusScreen Tone="neutro" Icon="alert" Title="No pudimos cargar el resumen" Text="Revisa tu conexión y vuelve a intentar."><Actions><Button Icon="refresh" OnClick="CargarAsync">Reintentar</Button></Actions></StatusScreen>
+}
+else if (_s is { } s)
+{
+    <div class="u-grid u-grid--4">
+        @foreach (var l in s.Lots)
+        {
+            <div class="u-kpi" data-testid="kpi-@l.Lot">
+                <span class="u-muted u-small">@l.Lot · libres</span>
+                <span class="u-kpi__n">@l.Libres de @l.Total</span>
+                <span class="u-small u-muted">@string.Join(" · ", l.Secciones.Select(x => $"{x.Nombre}: {x.Libres}"))</span>
+            </div>
+        }
+        <div class="u-kpi"><span class="u-muted u-small">Reservas vigentes</span><span class="u-kpi__n">@(s.Pendientes + s.Activas)</span><span class="u-small u-muted">@s.Pendientes pendientes · @s.Activas activas</span></div>
+        <div class="u-kpi"><span class="u-muted u-small">Requieren atención</span><span class="u-kpi__n">@(s.ReportesAbiertos + s.Excedidas)</span><span class="u-small u-muted">@s.ReportesAbiertos reportes · @s.Excedidas excedidas</span></div>
+    </div>
+
+    <div class="u-grid u-grid--side">
+        <section class="u-card u-stack" aria-labelledby="h-ocu">
+            <h2 id="h-ocu">Ocupación por hora</h2>
+            @{ var max = Math.Max(1, s.OcupacionHora.Max(o => o.N)); }
+            <div class="u-bars" role="img" aria-label="Cajones con reserva por hora: @string.Join(", ", s.OcupacionHora.Where(o => o.N > 0).Select(o => $"{o.Hora}:00 {o.N}"))">
+                @foreach (var o in s.OcupacionHora)
+                {
+                    <div class="u-bars__col"><span>@o.N</span><div class="u-bars__bar" style="height:@(Math.Max(2, 120 * o.N / max))px"></div><span>@o.Hora</span></div>
+                }
+            </div>
+            <p class="u-hint">Cajones con una reserva programada o activa en cada hora de hoy.</p>
+        </section>
+
+        <section class="u-card u-stack" aria-labelledby="h-at">
+            <h2 id="h-at">Requieren atención</h2>
+            @if (_atencion.Count == 0) { <p class="u-muted">Nada por atender ahora.</p> }
+            @foreach (var a in _atencion)
+            {
+                <a class="u-banner @(a.Neg ? "u-banner--neg" : "u-banner--adv") u-banner--link" href="@a.Href"><Icon Name="alert" Class="u-banner__icon" /><span><strong>@a.Titulo</strong><br />@a.Detalle</span></a>
+            }
+        </section>
+    </div>
+
+    <section class="u-card u-stack" aria-labelledby="h-prox">
+        <div class="u-row u-row--between"><h2 id="h-prox">Próximas llegadas</h2><a href="/admin/reservas">Ver reservas</a></div>
+        <div class="u-table-wrap">
+            <table class="u-table">
+                <thead><tr><th>Hora límite</th><th>Usuario</th><th>Placas</th><th>Cajón</th><th>Estado</th></tr></thead>
+                <tbody>
+                    @foreach (var r in _proximas)
+                    {
+                        <tr><td>@MxTime.Hora(r.ToleranciaHasta)</td><td>@Corto(r.UsuarioNombre)</td><td>@r.Placas</td><td>@r.LotNombre · @r.SectionNombre · @r.SlotCodigo</td><td><StatusChip Kind="@r.Estado" /></td></tr>
+                    }
+                    @if (_proximas.Count == 0) { <tr><td colspan="5" class="u-muted">Sin llegadas pendientes.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private AdminSummary? _s;
+    private bool _cargando = true, _error;
+    private List<ReservationDetail> _proximas = new();
+    private List<Atencion> _atencion = new();
+    private Timer? _poll;
+
+    private sealed record Atencion(string Titulo, string Detalle, string Href, bool Neg);
+
+    private static string Corto(string? n)
+    {
+        if (string.IsNullOrWhiteSpace(n)) return "-";
+        var p = n.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return p.Length < 2 ? p[0] : $"{p[0]} {p[1][0]}.";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        Realtime.SlotChanged += OnSlot;
+        await CargarAsync();
+        _poll = new Timer(_ => _ = InvokeAsync(RefrescarAsync), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private void OnSlot(SlotLiveChange c) => _ = InvokeAsync(RefrescarAsync);
+
+    private async Task CargarAsync()
+    {
+        _cargando = true; _error = false;
+        StateHasChanged();
+        await RefrescarAsync();
+        _cargando = false;
+    }
+
+    private async Task RefrescarAsync()
+    {
+        try
+        {
+            _s = await Api.GetAdminSummaryAsync();
+            var hoy = MxTime.FromMx(MxTime.Fecha(Clock.Now), TimeSpan.Zero);
+            var delDia = await Api.GetAdminReservationsAsync(hoy, hoy.AddDays(1), null, null);
+            _proximas = delDia.Where(r => r.Estado == ReservaEstados.Pendiente).OrderBy(r => r.ToleranciaHasta).Take(6).ToList();
+            var reportes = (await Api.GetReportsAsync()).Where(r => r.Estado == "abierto").Take(4);
+            _atencion = reportes.Select(r => new Atencion($"Cajón {r.SlotCodigo} · {(r.Tipo == "ocupado" ? "ocupado" : r.Tipo == "danado" ? "dañado" : r.Tipo == "qr_ilegible" ? "QR ilegible" : "problema")}",
+                    $"{(r.Verificado ? "Reporte verificado con GPS" : "Reporte sin verificar")} · {MxTime.HaceCuanto(r.CreatedAt, Clock.Now).ToLowerInvariant()}", "/admin/reportes", r.Verificado))
+                .Concat(delDia.Where(r => r.Estado == ReservaEstados.Excedida).Select(r => new Atencion($"Reserva excedida en {r.SlotCodigo}", $"{r.LotNombre} · {r.SectionNombre} · +{MxTime.Duracion(Clock.Now - r.Fin)}", "/admin/reservas", true)))
+                .ToList();
+            _error = false;
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            if (ErrorCatalog.Desde(ex).Destino == ErrorDestino.SesionExpirada) Nav.NavigateTo("/sesion-expirada");
+            _error = _s is null;
+        }
+        StateHasChanged();
+    }
+
+    public override void Dispose()
+    {
+        Realtime.SlotChanged -= OnSlot;
+        _poll?.Dispose();
+        base.Dispose();
+    }
+}

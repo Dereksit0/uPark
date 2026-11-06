@@ -1,0 +1,102 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AppState State
+@inject NavigationManager Nav
+
+@* Panel de administración: menú lateral. guardia = Mapa, Caseta y Reportes; admin = todo. *@
+<div class="u-admin">
+    <a class="u-skip" href="#contenido">Saltar al contenido</a>
+    <nav class="u-admin__nav u-dark" aria-label="Panel de administración">
+        <div class="u-admin__brand"><img src="_content/Upark.Shared/img/logo_white.png" alt="" width="36" />uPark Administración</div>
+        @foreach (var i in Visibles)
+        {
+            <a class="u-admin__link" href="@i.Href" aria-current="@(Activa(i) ? "page" : null)"><Icon Name="@i.Icon" />@i.Label</a>
+        }
+        <a class="u-admin__link" href="/estacionamientos"><Icon Name="parking" />Vista de usuario</a>
+        <button type="button" class="u-admin__link" @onclick="SalirAsync"><Icon Name="logout" />Cerrar sesión</button>
+    </nav>
+    <div class="u-admin__main">
+        <header class="u-admin__head">
+            <div class="u-grow"></div>
+            <div class="u-avatar" aria-hidden="true">@(State.Profile?.Iniciales ?? "AD")</div>
+            <div>
+                <strong>@(State.Profile?.Role == Roles.Admin ? "Administrador" : "Guardia")</strong><br />
+                <span class="u-muted u-small">@State.Profile?.Email</span>
+            </div>
+        </header>
+        <main id="contenido" class="u-admin__body">
+            @if (!_ready)
+            {
+                <div aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="40%" /></div>
+            }
+            else if (!Permitido)
+            {
+                <StatusScreen Tone="neg" Icon="ban" Title="Sin acceso" Text="Tu cuenta no tiene permiso para ver esta sección." />
+            }
+            else
+            {
+                @Body
+            }
+        </main>
+    </div>
+    <ToastHost />
+</div>
+
+@code {
+    private bool _ready;
+
+    private sealed record Item(string Href, string Label, string Icon, bool SoloAdmin, bool Exacto = false);
+
+    private static readonly Item[] Items =
+    {
+        new("/admin", "Resumen", "dashboard", true, true),
+        new("/admin/mapa", "Mapa en vivo", "map", false),
+        new("/admin/caseta", "Caseta", "search", false),
+        new("/admin/reservas", "Reservas", "list", true),
+        new("/admin/reportes", "Reportes", "alert", false),
+        new("/admin/usuarios", "Usuarios", "users", true),
+        new("/admin/avisos", "Avisos", "megaphone", true),
+        new("/admin/config", "Configuración", "settings", true),
+        new("/admin/qr", "Hoja de QR", "qr", true),
+    };
+
+    private IEnumerable<Item> Visibles => Items.Where(i => !i.SoloAdmin || State.Profile?.EsAdmin == true);
+    private string Path => NavItems.PathOf(Nav.Uri, Nav.BaseUri);
+    private bool Activa(Item i) => i.Exacto ? Path == i.Href : Path == i.Href || Path.StartsWith(i.Href + "/");
+
+    private bool Permitido
+    {
+        get
+        {
+            if (State.Profile is not { EsPersonal: true }) return false;
+            if (State.Profile.EsAdmin) return true;
+            var item = Items.FirstOrDefault(i => Activa(i));
+            return item is not null && !item.SoloAdmin;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += OnState;
+        if (!State.Config.Configurada) return;
+        await State.InitializeAsync();
+        if (!State.SignedIn) { Nav.NavigateTo("/login", replace: true); return; }
+        if (State.Profile is null)
+        {
+            try { await State.LoadSessionDataAsync(); }
+            catch (Upark.Core.Rules.UparkException) { Nav.NavigateTo("/sesion-expirada", replace: true); return; }
+        }
+        // El guardia entra directo al mapa en vivo
+        if (State.Profile is { Role: Roles.Guardia } && Path == "/admin") { Nav.NavigateTo("/admin/mapa", replace: true); return; }
+        _ready = true;
+    }
+
+    private async Task SalirAsync()
+    {
+        await State.SignOutAsync();
+        Nav.NavigateTo("/login");
+    }
+
+    private void OnState() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => State.Changed -= OnState;
+}

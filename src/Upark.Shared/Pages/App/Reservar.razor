@@ -1,0 +1,432 @@
+@page "/reservar/{SlotId:guid}"
+@page "/reservar/asignar/{SectionId:guid}"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Nueva reserva · uPark</PageTitle>
+
+@if (_vista == Vista.Cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="60%" /><Skeleton Height="160" /><Skeleton Height="80" /></div>
+}
+else if (_vista == Vista.Bloqueado)
+{
+    <PageHead Title="Reservar" BackHref="@MapaHref" />
+    <div class="u-status" data-testid="bloqueado">
+        <span class="u-status__icon u-status__icon--adv"><Icon Name="ban" Size="40" /></span>
+        <h2>Reservas pausadas@(State.Profile?.BloqueadoHasta is { } bh ? $" hasta el {MxTime.DiaMes(bh)}" : "")</h2>
+        <p>Tuviste @State.Settings.FaltasParaBloqueo reservas que expiraron en @State.Settings.VentanaFaltasDias días. Mientras tanto puedes ver el mapa y la disponibilidad.</p>
+        <Banner Kind="adv" Icon="info">Las reservas pausadas se reactivan solas. Si crees que es un error, escríbenos desde Ayuda.</Banner>
+        <div class="u-status__actions">
+            <Button Href="@MapaHref">Ver el mapa</Button>
+            <Button Variant="sec" Href="/cuenta/ayuda">Contactar a Ayuda</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.InvitadoNo)
+{
+    <StatusScreen Tone="adv" Icon="ban" Title="Los invitados no pueden reservar por ahora" Text="Puedes ver el mapa. Para estacionarte, acércate a la caseta o cambia tu tipo de acceso si tienes tarjetón.">
+        <Actions><Button Href="@MapaHref">Ver el mapa</Button><Button Variant="sec" Href="/acceso">Cambiar tipo de acceso</Button></Actions>
+    </StatusScreen>
+}
+else if (_vista == Vista.Limite)
+{
+    <div class="u-status" data-testid="limite">
+        <span class="u-status__icon u-status__icon--adv"><Icon Name="alert" Size="40" /></span>
+        <h1>Ya tienes una reserva vigente</h1>
+        <p>Solo puedes tener una a la vez.@(State.Vigente is { } v ? $" Tu reserva actual es {v.SlotCodigo} · {v.Ubicacion}, {MxTime.HorarioReserva(v.Inicio, v.Fin, Clock.Now).ToLowerInvariant()}." : "")</p>
+        <div class="u-status__actions">
+            @if (State.Vigente is { } v2)
+            {
+                <Button Href="@($"/reserva/{v2.Id}")">Ver mi reserva</Button>
+                @if (v2.Estado == ReservaEstados.Pendiente) { <Button Variant="sec" Href="@($"/reserva/{v2.Id}/cancelar")">Cancelar esa y reservar otra</Button> }
+            }
+            <Button Variant="ghost" Href="@MapaHref">Volver al mapa</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.Conflicto)
+{
+    <div class="u-status" data-testid="conflicto">
+        <span class="u-status__icon u-status__icon--adv"><Icon Name="alert" Size="40" /></span>
+        <h1>Alguien reservó @_slot?.Codigo hace un instante</h1>
+        @if (_sugeridos.Count > 0)
+        {
+            <p>Estos cajones parecidos siguen libres:</p>
+            <div class="u-status__body u-stack-sm">
+                @foreach (var s in _sugeridos)
+                {
+                    <a class="u-sec" href="@($"/reservar/{s.SlotId}{(_modo == "programar" ? "?modo=programar" : "")}")">
+                        <span class="u-grow"><strong>@s.Codigo</strong><br /><span class="u-small u-muted">@s.Descripcion · libre</span></span>
+                        <Icon Name="chevron-right" />
+                    </a>
+                }
+            </div>
+        }
+        else { <p>Ya no quedan cajones libres cerca. Prueba con «Asígname uno» o revisa otra sección.</p> }
+        <div class="u-status__actions">
+            <Button Icon="refresh" OnClick="AsignarAhoraAsync" Loading="_busy">Asígname uno</Button>
+            <Button Variant="sec" Href="@MapaHref">Volver al mapa</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.Cerrado)
+{
+    <PageHead Title="@Titulo" BackHref="@MapaHref" />
+    <div class="u-status" data-testid="cerrado">
+        <span class="u-status__icon u-status__icon--neutro"><Icon Name="moon" Size="40" /></span>
+        <h2>Estacionamiento cerrado</h2>
+        <p>@(_abre is { } ab ? $"Abre {MxTime.DiaRelativo(ab, Clock.Now).ToLowerInvariant()} a las {MxTime.Hora(ab)}. " : "")No se pueden hacer reservas fuera del horario.</p>
+        <div class="u-status__actions">
+            <Button OnClick="CambiarAProgramar">Reservar para mañana</Button>
+            <Button Variant="sec" Href="@MapaHref">Volver al mapa</Button>
+        </div>
+    </div>
+}
+else
+{
+    <PageHead Title="Nueva reserva" BackHref="@MapaHref" />
+    <div class="u-card u-row">
+        <div class="u-grow">
+            <div class="u-slotcode">@(_slot?.Codigo ?? "Cualquier cajón libre")</div>
+            <div class="u-muted u-small">@Titulo</div>
+        </div>
+        <a href="@MapaHref">Cambiar</a>
+    </div>
+
+    <form class="u-stack" @onsubmit="ConfirmarAsync" @onsubmit:preventDefault novalidate>
+        <Segmented T="string" AriaLabel="Cuándo" Value="@_modo" ValueChanged="CambiarModo"
+                   Options="@(new[] { new Segmented<string>.Option("ahora", "Ahora"), new Segmented<string>.Option("programar", "Programar") })" />
+
+        @if (_modo == "ahora")
+        {
+            <Banner Kind="info" Icon="clock">Empieza ahora. Tienes @State.Settings.ToleranciaMin minutos para llegar. Horario: @HorarioTexto</Banner>
+        }
+        else
+        {
+            <div class="u-stack-sm">
+                <span class="u-label" id="lbl-dia">Día</span>
+                <div class="u-pills" role="group" aria-labelledby="lbl-dia">
+                    @foreach (var (i, txt) in Dias)
+                    {
+                        <button type="button" class="u-pill" aria-pressed="@(_dia == i ? "true" : "false")" @onclick="() => ElegirDia(i)">@txt</button>
+                    }
+                </div>
+            </div>
+            <div class="u-field">
+                <label class="u-label" for="hora">Hora de inicio</label>
+                @if (_horas.Count == 0)
+                {
+                    <p class="u-error" role="alert"><Icon Name="alert" Size="16" />No hay horarios disponibles para ese día. Prueba con otro.</p>
+                }
+                else
+                {
+                    <select id="hora" class="u-select" @onchange="ElegirHora" data-testid="hora-inicio">
+                        @foreach (var h in _horas)
+                        {
+                            <option value="@h.ToUnixTimeSeconds()" selected="@(_inicio == h)">@MxTime.Hora(h)</option>
+                        }
+                    </select>
+                }
+                <p class="u-hint">@HorarioTexto. Puedes programar hasta con @State.Settings.AnticipacionMaxH horas de anticipación.</p>
+            </div>
+        }
+
+        <div class="u-stack-sm">
+            <span class="u-label" id="lbl-dur">Duración</span>
+            @if (_duraciones.Count == 0)
+            {
+                <p class="u-error" role="alert"><Icon Name="alert" Size="16" />Ya casi cierra el estacionamiento: no alcanza el tiempo mínimo.</p>
+            }
+            <div class="u-pills" role="group" aria-labelledby="lbl-dur">
+                @foreach (var d in _duraciones)
+                {
+                    <button type="button" class="u-pill" aria-pressed="@(_minutos == d ? "true" : "false")" @onclick="() => _minutos = d">@ReservationRules.EtiquetaDuracion(d)</button>
+                }
+            </div>
+            @if (Fin is { } fin)
+            {
+                <p class="u-hint">Termina a las @MxTime.Hora(fin)@(_section?.MaxMinutos is { } mx ? $" · límite por visita {ReservationRules.EtiquetaDuracion(mx)}" : "")</p>
+            }
+        </div>
+
+        <div class="u-stack-sm">
+            <span class="u-label" id="lbl-veh">Vehículo</span>
+            @if (_vehiculos.Count == 0)
+            {
+                <Banner Kind="adv" Href="/cuenta/vehiculos">Aún no tienes un automóvil registrado. Agrega uno para reservar.</Banner>
+            }
+            else
+            {
+                <div class="u-pills" role="group" aria-labelledby="lbl-veh">
+                    @foreach (var v in _vehiculos)
+                    {
+                        <button type="button" class="u-pill" aria-pressed="@(_vehiculo == v.Id ? "true" : "false")" @onclick="() => _vehiculo = v.Id"><Icon Name="car" Size="16" />@v.Placas</button>
+                    }
+                </div>
+                <a href="/cuenta/vehiculos" class="u-small">Agregar otro vehículo</a>
+            }
+        </div>
+
+        @if (_slot is { Estado: SlotEstados.Libre } && _modo == "ahora")
+        {
+            <Banner Kind="pos" Icon="check-circle">Según la app, el cajón está libre ahora.</Banner>
+        }
+
+        @if (_errorMsg is not null)
+        {
+            <Banner Kind="neg" Role="alert">@_errorMsg</Banner>
+        }
+
+        <div class="u-card u-stack-sm" aria-label="Resumen de la reserva">
+            <p class="u-muted u-small">@(Inicio is { } ini && Fin is { } f2 ? MxTime.HorarioReserva(ini, f2, Clock.Now) : "Elige horario")</p>
+            <p><strong>@(_slot?.Codigo ?? "Cajón por asignar") · @(_vehiculos.FirstOrDefault(v => v.Id == _vehiculo)?.Placas ?? "sin vehículo")</strong></p>
+        </div>
+
+        <Button Type="submit" Loading="_busy" Disabled="@(!PuedeConfirmar)" data-testid="confirmar-reserva">Confirmar reserva</Button>
+        @if (!State.Online)
+        {
+            <p class="u-hint u-center">Reservar requiere conexión.</p>
+        }
+    </form>
+}
+
+@code {
+    private enum Vista { Cargando, Form, Conflicto, Limite, Bloqueado, Cerrado, InvitadoNo }
+
+    [Parameter] public Guid SlotId { get; set; }
+    [Parameter] public Guid SectionId { get; set; }
+    [SupplyParameterFromQuery(Name = "modo")] public string? ModoQ { get; set; }
+
+    private Vista _vista = Vista.Cargando;
+    private SlotInfo? _slot;
+    private Section? _section;
+    private Lot? _lot;
+    private List<Vehicle> _vehiculos = new();
+    private List<SuggestedSlot> _sugeridos = new();
+    private List<DateTimeOffset> _horas = new();
+    private List<int> _duraciones = new();
+    private string _modo = "ahora";
+    private int _dia;
+    private DateTimeOffset? _inicio;
+    private int _minutos = 60;
+    private Guid _vehiculo;
+    private bool _busy;
+    private string? _errorMsg;
+    private DateTimeOffset? _abre;
+    private bool _init;
+
+    private string Titulo => _lot is null || _section is null ? "" : $"{_lot.Nombre} · {_section.Nombre}";
+    private string MapaHref => _section is null || _lot is null ? "/estacionamientos" : $"/estacionamiento/{_lot.Nombre.ToLowerInvariant().Replace(' ', '-')}/{_section.Id}";
+    private DateTimeOffset? Inicio => _modo == "ahora" ? Clock.Now : _inicio;
+    private DateTimeOffset? Fin => Inicio is { } i && _minutos > 0 ? i.AddMinutes(_minutos) : null;
+    private bool PuedeConfirmar => State.Online && _vehiculo != Guid.Empty && _minutos > 0 && Inicio is not null && _duraciones.Contains(_minutos) && (_modo == "ahora" || _inicio is not null);
+
+    private string HorarioTexto
+    {
+        get
+        {
+            if (_lot is null) return "";
+            var r = ScheduleRules.Resumen(State.Schedules, _lot.Id);
+            var sem = r.FirstOrDefault(x => x.Dias.StartsWith("Lunes"));
+            var sab = r.FirstOrDefault(x => x.Dias.StartsWith("Sábado"));
+            var txt = sem.Dias is null ? "" : sem.Horario.Replace(" a ", " a ");
+            return sab.Dias is null ? txt : $"{txt} (sáb. {sab.Horario})";
+        }
+    }
+
+    private IEnumerable<(int, string)> Dias
+    {
+        get
+        {
+            var hoy = Clock.Now;
+            yield return (0, "Hoy");
+            yield return (1, $"Mañana · {MxTime.DiaCorto(hoy.AddDays(1))}");
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_init) return;
+        _init = true;
+        EscucharEstado();
+        _modo = ModoQ == "programar" ? "programar" : "ahora";
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _vista = Vista.Cargando;
+        try
+        {
+            if (State.Lots.Count == 0) await State.LoadCatalogAsync();
+            if (State.Profile is null) await State.RefreshProfileAsync();
+            await State.RefreshVigenteAsync();
+            _vehiculos = (await Api.GetVehiclesAsync()).Where(v => v.Tipo == "auto").ToList();
+            _vehiculo = _vehiculos.FirstOrDefault()?.Id ?? Guid.Empty;
+            if (SlotId != Guid.Empty)
+            {
+                _slot = await Api.GetSlotAsync(SlotId);
+                _section = _slot is null ? null : State.SectionById(_slot.SectionId);
+            }
+            else _section = State.SectionById(SectionId);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            Manejar(ErrorCatalog.Desde(ex));
+            Nav.NavigateTo("/estacionamientos");
+            return;
+        }
+        _lot = _section is null ? null : State.LotById(_section.LotId);
+        if (_section is null || _lot is null) { Nav.NavigateTo("/estacionamientos", replace: true); return; }
+
+        if (State.Profile?.Bloqueado(Clock.Now) == true) { _vista = Vista.Bloqueado; return; }
+        if (State.Profile?.EsInvitado == true && !State.Settings.InvitadoPuedeReservar) { _vista = Vista.InvitadoNo; return; }
+        if (State.Vigente is not null && State.Vigente.Estado != ReservaEstados.Excedida) { _vista = Vista.Limite; return; }
+
+        var st = State.Abierto(_lot.Id);
+        _abre = st.AbreEn;
+        if (!st.Abierto && _modo == "ahora") { _vista = Vista.Cerrado; return; }
+        PrepararTiempos();
+        _vista = Vista.Form;
+    }
+
+    private void CambiarAProgramar()
+    {
+        _modo = "programar";
+        _dia = 1;
+        PrepararTiempos();
+        _vista = Vista.Form;
+    }
+
+    private void CambiarModo(string m)
+    {
+        _modo = m;
+        _errorMsg = null;
+        if (m == "programar" && _lot is not null && !State.Abierto(_lot.Id).Abierto) _dia = 1;
+        PrepararTiempos();
+    }
+
+    private void ElegirDia(int d)
+    {
+        _dia = d;
+        PrepararTiempos();
+    }
+
+    private void ElegirHora(ChangeEventArgs e)
+    {
+        if (long.TryParse(e.Value?.ToString(), out var s)) _inicio = DateTimeOffset.FromUnixTimeSeconds(s);
+        RecalcularDuraciones();
+    }
+
+    private void PrepararTiempos()
+    {
+        if (_lot is null) return;
+        if (_modo == "programar")
+        {
+            _horas = new();
+            var fecha = MxTime.Fecha(Clock.Now).AddDays(_dia);
+            var w = ScheduleRules.Ventana(State.Schedules, State.ClosedDates, _lot.Id, fecha);
+            if (w is { } win)
+            {
+                var minimo = Clock.Now.AddMinutes(5);
+                var t = win.Abre;
+                var tope = Clock.Now.AddHours(State.Settings.AnticipacionMaxH);
+                while (t <= win.Cierra.AddMinutes(-15))
+                {
+                    if (t >= minimo && t <= tope) _horas.Add(t);
+                    t = t.AddMinutes(15);
+                }
+            }
+            _inicio = _horas.FirstOrDefault(h => _inicio is { } cur && h == cur);
+            if (_inicio == default) _inicio = _horas.Count > 0 ? _horas[0] : null;
+        }
+        RecalcularDuraciones();
+    }
+
+    private void RecalcularDuraciones()
+    {
+        if (_lot is null) return;
+        var ini = Inicio ?? Clock.Now;
+        var hastaCierre = ScheduleRules.MinutosHastaCierre(State.Schedules, State.ClosedDates, _lot.Id, ini);
+        _duraciones = ReservationRules.Duraciones(_section?.MaxMinutos, hastaCierre).ToList();
+        if (_duraciones.Count == 0) { _minutos = 0; return; }
+        if (!_duraciones.Contains(_minutos))
+        {
+            // Conserva la más cercana que no se pase de lo elegido; si no hay, la más corta.
+            _minutos = _duraciones.Where(d => d <= _minutos).DefaultIfEmpty(_duraciones[0]).Max();
+        }
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (!PuedeConfirmar || _lot is null) return;
+        _busy = true;
+        _errorMsg = null;
+        try
+        {
+            ReservationDetail? det = null;
+            DateTimeOffset? ini = _modo == "ahora" ? null : _inicio;
+            var ok = await Run(async () =>
+            {
+                det = SlotId != Guid.Empty
+                    ? await Api.CreateReservationAsync(new ReservationRequest(SlotId, _vehiculo, ini, _minutos))
+                    : await Api.AssignSlotAsync(SectionId, _vehiculo, ini, _minutos);
+            }, e => true);
+            if (ok && det is not null)
+            {
+                await State.RefreshVigenteAsync();
+                Nav.NavigateTo($"/reserva/{det.Id}");
+                return;
+            }
+            await ResolverErrorAsync(Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ResolverErrorAsync(UiError? e)
+    {
+        if (e is null) return;
+        switch (e.Destino)
+        {
+            case ErrorDestino.Conflicto:
+                try { if (_slot is not null) _sugeridos = (await Api.SuggestSlotsAsync(_slot.Id, _modo == "ahora" ? null : _inicio, _minutos)).ToList(); }
+                catch (UparkException) { _sugeridos = new(); }
+                _vista = Vista.Conflicto;
+                break;
+            case ErrorDestino.LimiteReservas:
+                await State.RefreshVigenteAsync();
+                _vista = Vista.Limite;
+                break;
+            case ErrorDestino.Bloqueado:
+                await State.RefreshProfileAsync();
+                _vista = Vista.Bloqueado;
+                break;
+            case ErrorDestino.Cerrado:
+                _vista = _modo == "ahora" ? Vista.Cerrado : Vista.Form;
+                _errorMsg = e.Mensaje;
+                break;
+            case ErrorDestino.SesionExpirada:
+                Nav.NavigateTo("/sesion-expirada");
+                break;
+            default:
+                _errorMsg = e.Mensaje;
+                break;
+        }
+    }
+
+    private async Task AsignarAhoraAsync()
+    {
+        if (_section is null) return;
+        _busy = true;
+        try
+        {
+            ReservationDetail? det = null;
+            var ok = await Run(async () => det = await Api.AssignSlotAsync(_section.Id, _vehiculo, _modo == "ahora" ? null : _inicio, _minutos), e => true);
+            if (ok && det is not null) { await State.RefreshVigenteAsync(); Nav.NavigateTo($"/reserva/{det.Id}"); return; }
+            _vista = Vista.Form;
+            await ResolverErrorAsync(Error);
+        }
+        finally { _busy = false; }
+    }
+}

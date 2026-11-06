@@ -1,0 +1,50 @@
+@page "/cuenta"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Mi cuenta · uPark</PageTitle>
+
+<h1>Mi cuenta</h1>
+
+<div class="u-card u-row">
+    <span class="u-avatar" style="width:56px;height:56px;font-size:18px" aria-hidden="true">@(State.Profile?.Iniciales ?? "U")</span>
+    <div class="u-grow">
+        <strong data-testid="nombre">@(State.Profile?.Nombre ?? "Tu cuenta")</strong><br />
+        <span class="u-small u-muted">@(State.Profile?.EsInvitado == true ? "Acceso como invitado" : "Acceso con tarjetón")</span><br />
+        <span class="u-small u-muted">@(State.Profile?.Email ?? Auth.Current?.Email)</span>
+    </div>
+</div>
+
+<nav class="u-card u-card--pad0" aria-label="Opciones de la cuenta">
+    <div class="u-list">
+        <a class="u-list-item" href="/cuenta/perfil"><Icon Name="edit" /><span class="u-grow">Editar perfil</span><Icon Name="chevron-right" /></a>
+        <a class="u-list-item" href="/avisos/preferencias"><Icon Name="bell" /><span class="u-grow">Preferencias de avisos</span><Icon Name="chevron-right" /></a>
+        <a class="u-list-item" href="/cuenta/vehiculos"><Icon Name="car" /><span class="u-grow">Mis vehículos</span><span class="u-muted u-small">@_vehiculos de @State.Settings.MaxVehiculos</span><Icon Name="chevron-right" /></a>
+        <a class="u-list-item" href="/cuenta/contrasena"><Icon Name="lock" /><span class="u-grow">Cambiar contraseña</span><Icon Name="chevron-right" /></a>
+        <a class="u-list-item" href="/cuenta/reglamento"><Icon Name="file" /><span class="u-grow">Reglamento y privacidad</span><Icon Name="chevron-right" /></a>
+        <a class="u-list-item" href="/cuenta/ayuda"><Icon Name="help" /><span class="u-grow">Ayuda y reportes</span><Icon Name="chevron-right" /></a>
+        @if (State.Profile?.EsPersonal == true)
+        {
+            <a class="u-list-item" href="/admin"><Icon Name="dashboard" /><span class="u-grow">Panel de administración</span><Icon Name="chevron-right" /></a>
+        }
+    </div>
+</nav>
+
+<Button Variant="peligro-sec" Icon="logout" OnClick="SalirAsync" data-testid="cerrar-sesion">Cerrar sesión</Button>
+<p class="u-center u-small u-muted">uPark · versión @State.Config.Version</p>
+
+@code {
+    private int _vehiculos;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try { _vehiculos = (await Api.GetVehiclesAsync()).Count; } catch (Exception ex) when (ex is UparkException or HttpRequestException) { }
+    }
+
+    private async Task SalirAsync()
+    {
+        await State.SignOutAsync();
+        Nav.NavigateTo("/login", replace: true);
+    }
+}

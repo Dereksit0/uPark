@@ -1,0 +1,32 @@
+@page "/"
+@layout PlainLayout
+@inject AppState State
+@inject NavigationManager Nav
+
+<PageTitle>uPark</PageTitle>
+
+<div class="u-splash u-dark" style="position:fixed;inset:0;z-index:50" data-testid="splash">
+    <h1>uPark</h1>
+    <img src="_content/Upark.Shared/img/logo_white.png" alt="Logo uPark" width="120" />
+    @if (!State.Config.Configurada)
+    {
+        <p role="alert">Falta configurar la conexión con el servidor.</p>
+    }
+    else
+    {
+        <p>Cargando</p>
+        <div class="u-loading__bar" aria-hidden="true"><span style="width:60%"></span></div>
+    }
+    <p class="u-small">Estacionamientos IMM y UMAD</p>
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        if (!State.Config.Configurada) return;
+        await State.InitializeAsync();
+        if (State.Status?.Mantenimiento == true) { Nav.NavigateTo("/mantenimiento", replace: true); return; }
+        if (State.NecesitaActualizar()) { Nav.NavigateTo("/actualizar", replace: true); return; }
+        Nav.NavigateTo(State.SignedIn ? "/estacionamientos" : "/login", replace: true);
+    }
+}

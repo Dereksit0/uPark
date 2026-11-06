@@ -1,0 +1,21 @@
+@page "/actualizar"
+@layout PlainLayout
+@inject UparkJs Js
+@inject AppState State
+
+<PageTitle>Hay una versión nueva · uPark</PageTitle>
+
+<StatusScreen Tone="azul" Icon="download" Title="Hay una versión nueva" Text="Actualiza uPark para seguir reservando sin problemas." TestId="actualizar">
+    <Body>
+        <p class="u-small u-muted u-center">Tu versión: @State.Config.Version@(State.Status is { } s ? $" · mínima requerida: {s.VersionMinima}" : "")</p>
+    </Body>
+    <Actions><Button Icon="download" OnClick="ActualizarAsync">Actualizar</Button></Actions>
+</StatusScreen>
+
+@code {
+    private async Task ActualizarAsync()
+    {
+        // En la web recarga la página (el service worker trae la versión nueva). En la app instalada, la tienda/instalador.
+        await Js.CallVoidAsync("reload");
+    }
+}

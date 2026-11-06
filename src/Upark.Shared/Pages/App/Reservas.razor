@@ -1,0 +1,93 @@
+@page "/reservas"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Mis reservas · uPark</PageTitle>
+
+<h1>Mis reservas</h1>
+<Segmented T="string" AriaLabel="Vigentes o historial" Value="@_tab" ValueChanged="v => _tab = v"
+           Options="@(new[] { new Segmented<string>.Option("vigentes", "Vigentes"), new Segmented<string>.Option("historial", "Historial") })" />
+
+@if (_cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite"><span class="u-sr">Cargando tus reservas</span><Skeleton Height="72" /><Skeleton Height="72" /><Skeleton Height="72" /></div>
+}
+else if (_error)
+{
+    <StatusScreen Tone="neutro" Icon="@(State.Online ? "alert" : "wifi-off")" Title="@(State.Online ? "Algo salió mal" : "Sin conexión")" Text="No pudimos cargar tus reservas.">
+        <Actions><Button Icon="refresh" OnClick="CargarAsync">Reintentar</Button></Actions>
+    </StatusScreen>
+}
+else if (_todas.Count == 0)
+{
+    <EmptyState Icon="calendar" Title="Aún no tienes reservas" Text="Cuando reserves un cajón, aparecerá aquí con su pase y su estado.">
+        <Button Href="/estacionamientos">Ver estacionamientos</Button>
+    </EmptyState>
+}
+else
+{
+    @if (_tab == "vigentes")
+    {
+        var vig = _todas.Where(r => r.Vigente).ToList();
+        @if (vig.Count == 0)
+        {
+            <EmptyState Icon="calendar" Title="No tienes reservas vigentes" Text="Elige un cajón para reservar.">
+                <Button Href="/estacionamientos">Ver estacionamientos</Button>
+            </EmptyState>
+        }
+        @foreach (var r in vig) { <ReservaTarjeta R="r" Ahora="Clock.Now" /> }
+    }
+    else
+    {
+        var hist = _todas.Where(r => !r.Vigente).ToList();
+        @if (hist.Count == 0)
+        {
+            <EmptyState Icon="history" Title="Aún no hay historial" Text="Tus reservas terminadas aparecerán aquí." />
+        }
+        else
+        {
+            <h2>Anteriores</h2>
+            @foreach (var r in hist) { <ReservaTarjeta R="r" Ahora="Clock.Now" Repetir="true" /> }
+        }
+    }
+}
+
+@code {
+    private List<ReservationDetail> _todas = new();
+    private bool _cargando = true, _error;
+    private string _tab = "vigentes";
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        State.NotificationArrived += OnAviso;
+        await CargarAsync();
+    }
+
+    private void OnAviso(NotificationItem n) => _ = InvokeAsync(async () => { await CargarSilencioAsync(); StateHasChanged(); });
+
+    private async Task CargarAsync()
+    {
+        _cargando = true; _error = false;
+        StateHasChanged();
+        await CargarSilencioAsync();
+        _cargando = false;
+    }
+
+    private async Task CargarSilencioAsync()
+    {
+        try { _todas = (await Api.GetMyReservationsAsync()).ToList(); _error = false; }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (e.Destino == ErrorDestino.SesionExpirada) Nav.NavigateTo("/sesion-expirada");
+            else if (_todas.Count == 0) _error = true;
+        }
+    }
+
+    public override void Dispose()
+    {
+        State.NotificationArrived -= OnAviso;
+        base.Dispose();
+    }
+}

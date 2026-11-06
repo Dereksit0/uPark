@@ -1,0 +1,3 @@
+/* Estilos propios de la cabeza web (el resto vive en Upark.Shared/css/upark.css). */
+html, body { height: 100%; }
+#app { min-height: 100%; }

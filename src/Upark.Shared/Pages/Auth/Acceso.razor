@@ -1,0 +1,91 @@
+@page "/acceso"
+@layout AuthLayout
+@inject IUparkApi Api
+@inject AppState State
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>Tipo de acceso · uPark</PageTitle>
+
+@if (!_ready)
+{
+    <div aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="70%" /><Skeleton Height="120" /></div>
+}
+else
+{
+    <PageHead Title="¿Cómo entras al estacionamiento?" BackHref="@(_vengoDePerfil ? "/cuenta" : null)" Subtitle="@(_vengoDePerfil ? "Cambia cómo entras al estacionamiento." : "Paso 3 de 3: tu vehículo.")" />
+
+    <form class="u-stack" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+        @if (_error is not null)
+        {
+            <Banner Kind="neg" Role="alert">@_error</Banner>
+        }
+        <fieldset class="u-fieldset">
+            <legend class="u-legend">Tipo de acceso</legend>
+            <label class="u-option">
+                <input type="radio" name="tipo" checked="@(_tipo == "tarjeton")" @onchange='() => _tipo = "tarjeton"' />
+                <span><strong>Tengo tarjetón</strong><br /><span class="u-muted u-small">Para la comunidad IMM y UMAD con tarjetón vigente.</span></span>
+            </label>
+            <label class="u-option">
+                <input type="radio" name="tipo" checked="@(_tipo == "invitado")" @onchange='() => _tipo = "invitado"' />
+                <span><strong>Soy invitado</strong><br /><span class="u-muted u-small">Visita con acceso temporal registrado en caseta.</span></span>
+            </label>
+        </fieldset>
+
+        @if (!_tieneVehiculo)
+        {
+            <TextField Label="Placas" @bind-Value="_placas" Icon="car" Placeholder="ABC-123-D" Autocomplete="off" AutoCapitalize="characters" Error="@_errPlacas" MaxLength="12" Required="true" />
+            @if (_tipo == "tarjeton")
+            {
+                <TextField Label="Número de tarjetón (opcional)" @bind-Value="_tarjeton" Icon="file" Placeholder="Como aparece en tu tarjetón" Autocomplete="off"
+                           Hint="Ayuda a que seguridad valide tu acceso más rápido." />
+            }
+        }
+        <Button Type="submit" Loading="_busy">Guardar y entrar</Button>
+        @if (!_vengoDePerfil)
+        {
+            <Button Variant="ghost" Href="/estacionamientos">Lo haré después</Button>
+        }
+    </form>
+}
+
+@code {
+    private bool _ready, _busy, _vengoDePerfil, _tieneVehiculo;
+    private string _tipo = "tarjeton";
+    private string? _placas, _tarjeton, _errPlacas, _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await State.InitializeAsync();
+        if (!State.SignedIn) { Nav.NavigateTo("/login", replace: true); return; }
+        try
+        {
+            if (State.Profile is null) await State.LoadSessionDataAsync();
+            _tieneVehiculo = (await Api.GetVehiclesAsync()).Any(v => v.Tipo == "auto");
+        }
+        catch (UparkException) { /* se muestra el formulario igualmente */ }
+        _tipo = State.Profile?.TipoAcceso ?? "tarjeton";
+        _vengoDePerfil = _tieneVehiculo;
+        _ready = true;
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = _errPlacas = null;
+        if (!_tieneVehiculo && !PlateRules.IsValid(_placas)) { _errPlacas = "Escribe las placas de tu vehículo (5 a 10 caracteres)."; return; }
+        _busy = true;
+        try
+        {
+            await Api.UpdateProfileAsync(State.Profile?.Nombre ?? "Usuario", _tipo);
+            if (!_tieneVehiculo) await Api.AddVehicleAsync(_placas!, "auto", _tipo == "tarjeton" ? _tarjeton : null);
+            await State.RefreshProfileAsync();
+            if (_vengoDePerfil) Toasts.Success("Tu tipo de acceso se actualizó.");
+            Nav.NavigateTo(_vengoDePerfil ? "/cuenta" : "/estacionamientos", replace: true);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            _error = ErrorCatalog.Desde(ex).Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

@@ -1,0 +1,79 @@
+@page "/cuenta/vehiculos/{Id:guid}"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Editar vehículo · uPark</PageTitle>
+
+<PageHead Title="Editar vehículo" BackHref="/cuenta/vehiculos" />
+
+@if (_v is null)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="48" /><Skeleton Height="120" /></div>
+}
+else
+{
+    <form class="u-stack" @onsubmit="GuardarAsync" @onsubmit:preventDefault novalidate>
+        @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+        <TextField Label="Placas" @bind-Value="_placas" Icon="car" Placeholder="ABC-123-D" Autocomplete="off" AutoCapitalize="characters" Error="@_errPlacas" MaxLength="12" />
+        <fieldset class="u-fieldset">
+            <legend class="u-legend">Tipo de vehículo</legend>
+            <label class="u-option"><input type="radio" name="tipo" checked="@(_tipo == "auto")" @onchange='() => _tipo = "auto"' /><span>Automóvil</span></label>
+            <label class="u-option"><input type="radio" name="tipo" checked="@(_tipo == "moto")" @onchange='() => _tipo = "moto"' /><span>Motocicleta</span></label>
+        </fieldset>
+        <TextField Label="Número de tarjetón (opcional)" @bind-Value="_tarjeton" Icon="file" Placeholder="Como aparece en tu tarjetón" Autocomplete="off" />
+        <Button Type="submit" Loading="_busy" Disabled="@(!State.Online)">Guardar cambios</Button>
+        <Button Variant="peligro-sec" Icon="trash" OnClick="() => _confirmar = true" Disabled="@(!State.Online)">Eliminar vehículo</Button>
+        <p class="u-hint u-center">No puedes eliminarlo si tiene una reserva vigente.</p>
+    </form>
+}
+
+<Dialog @bind-Open="_confirmar" Title="¿Eliminar este vehículo?" ConfirmText="Eliminar" Danger="true" Busy="_busy" OnConfirm="EliminarAsync">
+    Se quitará @_v?.Placas de tu cuenta.
+</Dialog>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private Vehicle? _v;
+    private string? _placas, _tarjeton, _errPlacas, _error;
+    private string _tipo = "auto";
+    private bool _busy, _confirmar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try { _v = (await Api.GetVehiclesAsync()).FirstOrDefault(x => x.Id == Id); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        if (_v is null) { Nav.NavigateTo("/cuenta/vehiculos", replace: true); return; }
+        _placas = _v.Placas; _tipo = _v.Tipo; _tarjeton = _v.TarjetonNum;
+    }
+
+    private async Task GuardarAsync()
+    {
+        _errPlacas = _error = null;
+        if (!PlateRules.IsValid(_placas)) { _errPlacas = "Escribe unas placas válidas (5 a 10 letras, números o guiones)."; return; }
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.UpdateVehicleAsync(Id, _placas!, _tipo, _tarjeton), e => { _error = e.Mensaje; return true; }))
+            {
+                Toasts.Success("Guardamos tus cambios.");
+                Nav.NavigateTo("/cuenta/vehiculos");
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task EliminarAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.DeleteVehicleAsync(Id), e => { _error = e.Mensaje; _confirmar = false; return true; }))
+            {
+                Toasts.Success("Eliminamos el vehículo.");
+                Nav.NavigateTo("/cuenta/vehiculos");
+            }
+        }
+        finally { _busy = false; }
+    }
+}

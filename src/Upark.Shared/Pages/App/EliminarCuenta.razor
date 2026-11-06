@@ -1,0 +1,45 @@
+@page "/cuenta/eliminar"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Eliminar cuenta · uPark</PageTitle>
+
+<div class="u-status" style="justify-content:flex-start">
+    <span class="u-status__icon u-status__icon--neg"><Icon Name="trash" Size="40" /></span>
+    <h1>¿Eliminar tu cuenta?</h1>
+    <p>Borraremos tus datos y vehículos. Tus reservas se conservan sin tu nombre. No se puede deshacer.</p>
+</div>
+
+<form class="u-stack" @onsubmit="EliminarAsync" @onsubmit:preventDefault novalidate>
+    @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+    <PasswordField Label="Confirma con tu contraseña" @bind-Value="_pass" Placeholder="Tu contraseña" Autocomplete="current-password" Error="@_errPass" Required="true" />
+    <Button Type="submit" Variant="peligro" Loading="_busy" Disabled="@(!State.Online)" data-testid="confirmar-eliminar">Eliminar cuenta</Button>
+    <Button Variant="sec" Href="/cuenta/reglamento">Cancelar</Button>
+</form>
+
+@code {
+    private string? _pass, _errPass, _error;
+    private bool _busy;
+
+    protected override void OnInitialized() => EscucharEstado();
+
+    private async Task EliminarAsync()
+    {
+        _errPass = _error = null;
+        if (string.IsNullOrEmpty(_pass)) { _errPass = "Escribe tu contraseña para confirmar."; return; }
+        _busy = true;
+        try
+        {
+            if (!await Auth.ReauthenticateAsync(_pass!)) { _errPass = "La contraseña no es correcta."; return; }
+            await Api.DeleteMyAccountAsync();
+            await State.SignOutAsync();
+            Toasts.Success("Tu cuenta fue eliminada.");
+            Nav.NavigateTo("/login", replace: true);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            _error = ErrorCatalog.Desde(ex).Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

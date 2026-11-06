@@ -1,0 +1,88 @@
+@page "/cuenta/vehiculos"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Mis vehículos · uPark</PageTitle>
+
+<PageHead Title="Mis vehículos" BackHref="/cuenta" />
+
+@if (_cargando)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="64" /><Skeleton Height="160" /></div>
+}
+else
+{
+    <ul class="u-list u-card u-card--pad0" data-testid="lista-vehiculos">
+        @foreach (var v in _vehiculos)
+        {
+            <li class="u-list-item">
+                <Icon Name="car" Size="22" />
+                <span class="u-grow"><strong>@v.Placas</strong><br /><span class="u-small u-muted">@v.TipoTexto@(string.IsNullOrEmpty(v.TarjetonNum) ? "" : $" · tarjetón {v.TarjetonNum}")</span></span>
+                <a href="/cuenta/vehiculos/@v.Id" aria-label="Editar @v.Placas">Editar</a>
+            </li>
+        }
+        @if (_vehiculos.Count == 0)
+        {
+            <li class="u-list-item u-muted">Aún no tienes vehículos guardados.</li>
+        }
+    </ul>
+
+    @if (_vehiculos.Count < State.Settings.MaxVehiculos)
+    {
+        <h2>Agregar vehículo</h2>
+        <form class="u-stack" @onsubmit="AgregarAsync" @onsubmit:preventDefault novalidate>
+            @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+            <TextField Label="Placas" @bind-Value="_placas" Icon="car" Placeholder="ABC-123-D" Autocomplete="off" AutoCapitalize="characters" Error="@_errPlacas" MaxLength="12" />
+            <fieldset class="u-fieldset">
+                <legend class="u-legend">Tipo de vehículo</legend>
+                <label class="u-option"><input type="radio" name="tipo" checked="@(_tipo == "auto")" @onchange='() => _tipo = "auto"' /><span>Automóvil</span></label>
+                <label class="u-option"><input type="radio" name="tipo" checked="@(_tipo == "moto")" @onchange='() => _tipo = "moto"' /><span>Motocicleta</span></label>
+            </fieldset>
+            <TextField Label="Número de tarjetón (opcional)" @bind-Value="_tarjeton" Icon="file" Placeholder="Como aparece en tu tarjetón" Autocomplete="off" />
+            <Banner Kind="info" Icon="info">Puedes guardar hasta @State.Settings.MaxVehiculos vehículos. Las motos y bicicletas usan sus áreas y no se reservan en la app.</Banner>
+            <Button Type="submit" Loading="_busy" Disabled="@(!State.Online)">Guardar vehículo</Button>
+        </form>
+    }
+    else
+    {
+        <Banner Kind="info" Icon="info">Ya guardaste el máximo de @State.Settings.MaxVehiculos vehículos. Elimina uno para agregar otro.</Banner>
+    }
+}
+
+@code {
+    private List<Vehicle> _vehiculos = new();
+    private bool _cargando = true, _busy;
+    private string? _placas, _tarjeton, _errPlacas, _error;
+    private string _tipo = "auto";
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        await CargarAsync();
+        _cargando = false;
+    }
+
+    private async Task CargarAsync()
+    {
+        try { _vehiculos = (await Api.GetVehiclesAsync()).ToList(); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+    }
+
+    private async Task AgregarAsync()
+    {
+        _errPlacas = _error = null;
+        if (!PlateRules.IsValid(_placas)) { _errPlacas = "Escribe unas placas válidas (5 a 10 letras, números o guiones)."; return; }
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.AddVehicleAsync(_placas!, _tipo, _tarjeton), e => { _error = e.Mensaje; return true; }))
+            {
+                _placas = _tarjeton = null;
+                _tipo = "auto";
+                Toasts.Success("Guardamos tu vehículo.");
+                await CargarAsync();
+            }
+        }
+        finally { _busy = false; }
+    }
+}

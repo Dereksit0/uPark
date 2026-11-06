@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Upark.Web</RootNamespace>
+    <Version>1.0.0</Version>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
+    <!-- Descarga más pequeña: sin ICU completo (los nombres de días y meses se resuelven en Upark.Core.MxTime) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <BlazorEnableTimeZoneSupport>true</BlazorEnableTimeZoneSupport>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.7" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.7" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Upark.Shared\Upark.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
+  </ItemGroup>
+
+  <!-- Restos de la plantilla de dotnet new (se pueden borrar del disco; aquí se excluyen de la compilación) -->
+  <ItemGroup>
+    <RazorComponent Remove="App.razor;Layout\**;Pages\**" />
+    <Content Remove="wwwroot\lib\**;wwwroot\css\app.css;wwwroot\sample-data\**" />
+    <None Remove="wwwroot\lib\**;wwwroot\css\app.css;wwwroot\sample-data\**" />
+  </ItemGroup>
+
+</Project>

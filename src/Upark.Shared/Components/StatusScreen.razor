@@ -1,0 +1,21 @@
+@* Pantalla de estado a pantalla completa (error, sin conexión, cerrado, bloqueado, permisos, resultados...). Un solo <h1>. *@
+<div class="u-status" data-testid="@TestId">
+    <span class="u-status__icon @ToneClass"><Icon Name="@Icon" Size="40" /></span>
+    <h1>@Title</h1>
+    @if (Text is not null) { <p>@Text</p> }
+    @if (Body is not null) { <div class="u-status__body">@Body</div> }
+    @if (Actions is not null) { <div class="u-status__actions">@Actions</div> }
+</div>
+
+@code {
+    /// <summary>azul (predeterminado) | pos | adv | neg | neutro</summary>
+    [Parameter] public string Tone { get; set; } = "azul";
+    [Parameter] public string Icon { get; set; } = "info";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? Body { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public string? TestId { get; set; }
+
+    private string ToneClass => Tone switch { "pos" => "u-status__icon--pos", "adv" => "u-status__icon--adv", "neg" => "u-status__icon--neg", "neutro" => "u-status__icon--neutro", _ => "" };
+}

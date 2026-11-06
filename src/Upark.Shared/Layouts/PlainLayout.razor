@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+
+@* Pantallas globales sin navegación (sesión expirada, mantenimiento, actualizar, no encontrada). *@
+<div class="u-app">
+    <a class="u-skip" href="#contenido">Saltar al contenido</a>
+    <main id="contenido" class="u-main u-main--plain">
+        @Body
+    </main>
+    <ToastHost />
+</div>

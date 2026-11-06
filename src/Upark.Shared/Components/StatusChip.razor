@@ -1,0 +1,38 @@
+@* Estado = icono + texto + color (nunca solo color). *@
+<span class="u-chip @Def.Css"><Icon Name="@Def.Icon" Size="14" />@(Text ?? Def.Label)</span>
+
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+    /// <summary>Texto alterno al predeterminado.</summary>
+    [Parameter] public string? Text { get; set; }
+
+    private (string Css, string Icon, string Label) Def => Map.TryGetValue(Kind, out var d) ? d : ("u-chip--neutro", "circle", Kind);
+
+    private static readonly Dictionary<string, (string, string, string)> Map = new()
+    {
+        // Cajones
+        ["libre"] = ("u-chip--pos", "check-circle", "Libre"),
+        ["ocupado"] = ("u-chip--neutro", "car", "Ocupado"),
+        ["reservado"] = ("u-chip--adv", "clock", "Reservado"),
+        ["mantenimiento"] = ("u-chip--neutro", "wrench", "Mantenimiento"),
+        ["accesible"] = ("u-chip--azul", "accessible", "Accesible"),
+        // Reservas
+        ["pendiente"] = ("u-chip--adv", "clock", "Pendiente"),
+        ["activa"] = ("u-chip--pos", "check-circle", "Activa"),
+        ["finalizada"] = ("u-chip--neutro", "check", "Finalizada"),
+        ["cancelada"] = ("u-chip--neutro", "x-circle", "Cancelada"),
+        ["expirada"] = ("u-chip--neg", "alert", "Expirada"),
+        ["excedida"] = ("u-chip--neg", "alert", "Excedida"),
+        ["reasignada"] = ("u-chip--azul", "refresh", "Reasignada"),
+        // Ocupación de una sección
+        ["hay_lugar"] = ("u-chip--pos", "check-circle", "Hay lugar"),
+        ["casi_lleno"] = ("u-chip--adv", "alert", "Casi lleno"),
+        ["lleno"] = ("u-chip--neg", "x-circle", "Lleno"),
+        // Reportes y usuarios
+        ["abierto"] = ("u-chip--adv", "alert", "Abierto"),
+        ["resuelto"] = ("u-chip--pos", "check-circle", "Resuelto"),
+        ["falso"] = ("u-chip--neutro", "x-circle", "Falso"),
+        ["activo"] = ("u-chip--pos", "check-circle", "Activo"),
+        ["bloqueado"] = ("u-chip--neg", "ban", "Bloqueado"),
+    };
+}

@@ -1,0 +1,52 @@
+@page "/cuenta/reglamento"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Reglamento y privacidad · uPark</PageTitle>
+
+<PageHead Title="Reglamento y privacidad" BackHref="/cuenta" />
+
+<div class="u-card u-stack">
+    <h2>Lo esencial del reglamento</h2>
+    <ul class="u-list" style="gap:0">
+        <li class="u-list-item"><Icon Name="clock" /><span><strong>Horario:</strong> @Horario</span></li>
+        <li class="u-list-item"><Icon Name="file" /><span><strong>Tarjetón:</strong> visible en el espejo o tablero.</span></li>
+        <li class="u-list-item"><Icon Name="alert" /><span><strong>Velocidad máxima:</strong> 10 km/h.</span></li>
+        <li class="u-list-item"><Icon Name="clock" /><span><strong>Tiempo máximo:</strong> @TiempoMaximo</span></li>
+        <li class="u-list-item"><Icon Name="accessible" /><span><strong>Cajones accesibles:</strong> no se ocupan sin autorización.</span></li>
+    </ul>
+    <Banner Kind="info" Icon="info">Reservar un cajón no sustituye el reglamento. La universidad no se hace responsable por daños o robos.</Banner>
+    <Button Variant="sec" Href="/cuenta/reglamento/completo">Ver reglamento completo</Button>
+</div>
+
+<div class="u-card u-stack">
+    <h2>Tus datos</h2>
+    <p>Guardamos tu nombre, correo, placas y tus reservas, solo para operar el servicio. Tu ubicación se consulta únicamente al confirmar llegada o reportar un cajón, y no guardamos tu recorrido. Puedes eliminar tu cuenta cuando quieras.</p>
+    <div class="u-row u-row--wrap">
+        <Button Variant="sec" Block="false" Href="/cuenta/privacidad">Aviso de privacidad y términos</Button>
+        <Button Variant="peligro-sec" Block="false" Href="/cuenta/eliminar" data-testid="eliminar-cuenta">Eliminar mi cuenta</Button>
+    </div>
+</div>
+
+@code {
+    private string Horario
+    {
+        get
+        {
+            var lot = State.Lots.FirstOrDefault();
+            if (lot is null) return "consulta el horario en la pantalla de cada estacionamiento.";
+            return string.Join("; ", ScheduleRules.Resumen(State.Schedules, lot.Id).Select(x => x.Horario == "Cerrado" ? $"cerrado {x.Dias.ToLowerInvariant().Replace("domingos y festivos", "domingos y festivos")}" : $"{x.Dias.ToLowerInvariant()} {x.Horario}")) + ".";
+        }
+    }
+
+    private string TiempoMaximo
+    {
+        get
+        {
+            var con = State.Sections.Where(s => s.MaxMinutos is not null).ToList();
+            return con.Count == 0 ? "se indica al reservar, según el estacionamiento." : string.Join("; ", con.Select(s => $"{State.LotById(s.LotId)?.Nombre} · {s.Nombre}: {ReservationRules.EtiquetaDuracion(s.MaxMinutos!.Value)}")) + ".";
+        }
+    }
+
+    protected override void OnInitialized() => EscucharEstado();
+}

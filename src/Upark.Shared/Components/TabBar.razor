@@ -1,0 +1,39 @@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject AppState State
+
+<nav class="u-tabbar" aria-label="Navegación principal">
+    @foreach (var i in NavItems.Principales)
+    {
+        var activa = NavItems.Activa(i, Path);
+        var avisos = i.Href == "/avisos" && State.Unread > 0;
+        <a class="u-tab" href="@i.Href" aria-current="@(activa ? "page" : null)">
+            <Icon Name="@i.Icon" Size="24" />
+            <span>@i.Label</span>
+            @if (avisos)
+            {
+                <span class="u-badge" aria-hidden="true">@(State.Unread > 9 ? "9+" : State.Unread.ToString())</span>
+                <span class="u-sr">, @State.Unread sin leer</span>
+            }
+        </a>
+    }
+</nav>
+
+@code {
+    private string Path => NavItems.PathOf(Nav.Uri, Nav.BaseUri);
+
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnLocation;
+        State.Changed += OnState;
+    }
+
+    private void OnLocation(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+    private void OnState() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocation;
+        State.Changed -= OnState;
+    }
+}

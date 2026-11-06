@@ -1,0 +1,45 @@
+@implements IDisposable
+@inject IClock Clock
+
+<span class="u-timer" data-testid="countdown">@Text</span>
+
+@code {
+    private Timer? _timer;
+
+    /// <summary>Instante objetivo.</summary>
+    [Parameter, EditorRequired] public DateTimeOffset Target { get; set; }
+    /// <summary>Formato: «largo» (1 h 49 min) o «mmss» (2:48). «auto» usa mmss en los últimos 5 min.</summary>
+    [Parameter] public string Format { get; set; } = "auto";
+    [Parameter] public EventCallback OnElapsed { get; set; }
+
+    private bool _elapsedFired;
+
+    private TimeSpan Left => Target - Clock.Now;
+
+    private string Text => Format switch
+    {
+        "mmss" => MxTime.Mmss(Left),
+        "largo" => MxTime.Restante(Left),
+        _ => Left <= TimeSpan.FromMinutes(5) ? MxTime.Mmss(Left) : MxTime.Restante(Left),
+    };
+
+    protected override void OnInitialized()
+    {
+        // Un tic por segundo; el texto se recalcula con el reloj inyectado.
+        _timer = new Timer(_ => _ = InvokeAsync(Tick), null, 1000, 1000);
+    }
+
+    protected override void OnParametersSet() => _elapsedFired = false;
+
+    private async Task Tick()
+    {
+        StateHasChanged();
+        if (!_elapsedFired && Left <= TimeSpan.Zero)
+        {
+            _elapsedFired = true;
+            await OnElapsed.InvokeAsync();
+        }
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

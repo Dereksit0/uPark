@@ -1,0 +1,114 @@
+@page "/admin/avisos"
+@layout AdminLayout
+@inherits UparkPage
+
+<PageTitle>Avisos · Administración uPark</PageTitle>
+
+<div>
+    <h1>Avisos</h1>
+    <p class="u-sub">Mensajes que verán los usuarios en la pantalla de estacionamientos</p>
+</div>
+
+<div class="u-grid u-grid--2">
+    <section class="u-card u-stack" aria-labelledby="h-nuevo">
+        <h2 id="h-nuevo">Nuevo aviso</h2>
+        <form class="u-stack" @onsubmit="PublicarAsync" @onsubmit:preventDefault novalidate>
+            @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+            <TextField Label="Título" @bind-Value="_titulo" Placeholder="Cierre de la Sección 2" MaxLength="80" Autocomplete="off" Error="@_errTitulo" />
+            <div class="u-field">
+                <label class="u-label" for="msg">Mensaje</label>
+                <textarea id="msg" class="u-input" style="height:96px;padding:10px 14px" maxlength="140" placeholder="Escribe el aviso para los usuarios" @bind="_mensaje" @bind:event="oninput" aria-describedby="msg-hint"></textarea>
+                <p id="msg-hint" class="u-hint">Máximo 140 caracteres. Llevas @(_mensaje?.Length ?? 0).</p>
+                @if (_errMsg is not null) { <p class="u-error" role="alert"><Icon Name="alert" Size="16" />@_errMsg</p> }
+            </div>
+            <fieldset class="u-fieldset">
+                <legend class="u-legend">Destinatarios</legend>
+                <div class="u-pills">
+                    @foreach (var (v, t) in new[] { ("todos", "Todos"), ("umad", "UMAD"), ("imm", "IMM") })
+                    {
+                        <label class="u-option" style="min-height:48px"><input type="radio" name="aud" checked="@(_aud == v)" @onchange="() => _aud = v" /><span>@t</span></label>
+                    }
+                </div>
+            </fieldset>
+            <div class="u-field">
+                <label class="u-label" for="hasta">Vigente hasta (opcional)</label>
+                <input id="hasta" type="date" class="u-input" @bind="_hasta" min="@MxTime.Fecha(Clock.Now).ToString("yyyy-MM-dd")" />
+                <p class="u-hint">Sin fecha, el aviso se queda hasta que lo quites.</p>
+            </div>
+            <Button Type="submit" Icon="megaphone" Loading="_busy">Publicar aviso</Button>
+        </form>
+    </section>
+
+    <section class="u-card u-stack" aria-labelledby="h-prev">
+        <h2 id="h-prev">Vista previa y activos</h2>
+        <Banner Kind="info" Icon="megaphone"><strong>Aviso de la universidad:</strong> @(string.IsNullOrWhiteSpace(_mensaje) ? "El mensaje aparecerá aquí." : _mensaje)</Banner>
+        <h3>Avisos activos</h3>
+        <div class="u-table-wrap">
+            <table class="u-table">
+                <thead><tr><th>Aviso</th><th>Para</th><th>Hasta</th><th><span class="u-sr">Acciones</span></th></tr></thead>
+                <tbody>
+                    @foreach (var a in _activos)
+                    {
+                        <tr>
+                            <td><strong>@a.Titulo</strong><br /><span class="u-small u-muted">@a.Mensaje</span></td>
+                            <td>@(a.Audiencia == "todos" ? "Todos" : a.Audiencia.ToUpperInvariant())</td>
+                            <td>@(a.Hasta is { } h ? MxTime.DiaMes(h) : "sin fecha")</td>
+                            <td><button type="button" class="u-iconbtn" aria-label="Quitar aviso @a.Titulo" @onclick="() => QuitarAsync(a)"><Icon Name="trash" /></button></td>
+                        </tr>
+                    }
+                    @if (_activos.Count == 0) { <tr><td colspan="4" class="u-muted">No hay avisos activos.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+@code {
+    private string? _titulo, _mensaje, _errTitulo, _errMsg, _error;
+    private string _aud = "todos";
+    private DateTime? _hasta;
+    private bool _busy;
+    private List<Announcement> _activos = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        try
+        {
+            var now = Clock.Now;
+            _activos = (await Api.GetAllAnnouncementsAsync()).Where(a => a.Desde <= now && (a.Hasta is null || a.Hasta > now)).ToList();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+    }
+
+    private async Task PublicarAsync()
+    {
+        _errTitulo = _errMsg = _error = null;
+        if (string.IsNullOrWhiteSpace(_titulo)) _errTitulo = "Escribe un título.";
+        if (string.IsNullOrWhiteSpace(_mensaje)) _errMsg = "Escribe el mensaje.";
+        else if (_mensaje.Length > 140) _errMsg = "El mensaje no puede pasar de 140 caracteres.";
+        if (_errTitulo is not null || _errMsg is not null) return;
+        _busy = true;
+        try
+        {
+            DateTimeOffset? hasta = _hasta is { } d ? MxTime.FromMx(DateOnly.FromDateTime(d), new TimeSpan(23, 59, 0)) : null;
+            if (await Run(() => Api.PublishAnnouncementAsync(_titulo!, _mensaje!, _aud, hasta), e => { _error = e.Mensaje; return true; }))
+            {
+                Toasts.Success("Aviso publicado.");
+                _titulo = _mensaje = null; _hasta = null; _aud = "todos";
+                await CargarAsync();
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task QuitarAsync(Announcement a)
+    {
+        if (await Run(() => Api.DeleteAnnouncementAsync(a.Id))) { Toasts.Success("Aviso quitado."); await CargarAsync(); }
+    }
+}

@@ -1,0 +1,79 @@
+@page "/login"
+@layout AuthLayout
+@inject AppState State
+@inject IAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Iniciar sesión · uPark</PageTitle>
+
+<div class="u-auth__brand">
+    <img src="_content/Upark.Shared/img/logo.png" alt="Logo uPark" width="96" height="101" />
+    <h1>Iniciar sesión</h1>
+</div>
+
+<form class="u-stack" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    @if (_fallo)
+    {
+        <Banner Kind="neg" Role="alert">@_aviso</Banner>
+    }
+    <TextField Label="Correo electrónico" @bind-Value="_email" Type="email" Icon="mail" Placeholder="nombre@correo.com"
+               Autocomplete="username" InputMode="email" Required="true" />
+    <PasswordField Label="Contraseña" @bind-Value="_password" Placeholder="Tu contraseña" Autocomplete="current-password" Required="true"
+                   Error="@(_fallo ? _campo : null)" />
+    <div><a href="/recuperar">¿Olvidaste tu contraseña?</a></div>
+    <Button Type="submit" Loading="_busy">Iniciar sesión</Button>
+</form>
+
+<div class="u-center u-stack-sm">
+    <p>¿Primera vez? <a href="/registro">Crear cuenta</a></p>
+    <p class="u-hint">Puedes usar cualquier correo. Para estacionarte necesitas tarjetón o entrar como invitado.</p>
+</div>
+
+@code {
+    private string? _email, _password;
+    private bool _busy, _fallo;
+    private string _aviso = "", _campo = "";
+
+    private async Task SubmitAsync()
+    {
+        _fallo = false;
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrEmpty(_password))
+        {
+            _fallo = true;
+            _aviso = "Escribe tu correo y tu contraseña.";
+            _campo = "Completa este dato.";
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var r = await Auth.SignInAsync(_email!, _password!);
+            if (r.Ok)
+            {
+                await State.LoadSessionDataAsync();
+                Nav.NavigateTo("/estacionamientos", replace: true);
+                return;
+            }
+            _fallo = true;
+            if (r.Bloqueado)
+            {
+                var hasta = r.BloqueadoHasta is { } h ? $" Intenta de nuevo a las {MxTime.Hora(h)}." : " Espera 15 minutos.";
+                _aviso = "Demasiados intentos fallidos." + hasta;
+                _campo = "Acceso bloqueado temporalmente.";
+            }
+            else
+            {
+                _aviso = "No pudimos iniciar sesión. Tras 5 intentos fallidos tendrás que esperar 15 minutos.";
+                _campo = "Correo o contraseña incorrectos.";
+            }
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            _fallo = true;
+            var e = ErrorCatalog.Desde(ex);
+            _aviso = e.Mensaje;
+            _campo = e.Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

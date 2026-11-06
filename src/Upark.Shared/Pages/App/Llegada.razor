@@ -1,0 +1,311 @@
+@page "/reserva/{Id:guid}/llegada"
+@page "/reserva/{Id:guid}/llegada/manual"
+@layout AppLayout
+@inherits UparkPage
+@inject IQrScanner Scanner
+@inject ILocationService Location
+
+<PageTitle>Confirmar llegada · uPark</PageTitle>
+
+@if (_vista == Vista.Cargando)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="60%" /><Skeleton Height="280" /></div>
+}
+else if (_vista == Vista.Scan)
+{
+    <PageHead Title="Confirmar llegada" BackHref="@($"/reserva/{Id}")" />
+    <p class="u-sub">Apunta al QR pegado en tu cajón <strong>@_r?.SlotCodigo</strong></p>
+    <div class="u-scan">
+        <video id="qr-video" playsinline muted aria-label="Vista de la cámara para leer el QR"></video>
+        <div class="u-scan__frame" aria-hidden="true"></div>
+    </div>
+    <ol class="u-steps" aria-live="polite" data-testid="pasos">
+        <li class="u-step @Cls(_p1)"><Icon Name="qr" /><span>QR de un cajón de uPark</span><span class="u-step__st">@Txt(_p1)</span></li>
+        <li class="u-step @Cls(_p2)"><Icon Name="car" /><span>Es el cajón que reservaste</span><span class="u-step__st">@Txt(_p2)</span></li>
+        <li class="u-step @Cls(_p3)"><Icon Name="locate" /><span>Estás en el estacionamiento (GPS)</span><span class="u-step__st">@Txt(_p3)</span></li>
+    </ol>
+    <p class="u-hint">Guardamos tu ubicación solo para comprobar que estás en el estacionamiento.</p>
+    <Button Variant="sec" Href="@($"/reserva/{Id}/llegada/manual")">Escribir el número del cajón</Button>
+    <p class="u-center"><a href="#" @onclick="IrPermisoCamara" @onclick:preventDefault>No puedo usar la cámara</a></p>
+}
+else if (_vista == Vista.Manual)
+{
+    <PageHead Title="Escribir cajón" BackHref="@($"/reserva/{Id}/llegada")" />
+    <form class="u-stack" @onsubmit="ConfirmarManualAsync" @onsubmit:preventDefault novalidate>
+        <TextField Label="Número del cajón" @bind-Value="_codigo" Icon="car" Placeholder="@(_r?.SlotCodigo ?? "B-14")" Autocomplete="off" AutoCapitalize="characters" Error="@_errCodigo" Hint="Está pintado junto al QR, por ejemplo B-14." MaxLength="12" />
+        <Banner Kind="info" Icon="locate">También verificamos que estés en el estacionamiento con tu ubicación.</Banner>
+        <Button Type="submit" Loading="_busy" Disabled="@(string.IsNullOrWhiteSpace(_codigo))">Confirmar llegada</Button>
+    </form>
+}
+else if (_vista == Vista.Ok)
+{
+    <div class="u-status" data-testid="llegada-ok">
+        <span class="u-status__icon u-status__icon--pos"><Icon Name="check-circle" Size="40" /></span>
+        <h1>Llegada confirmada</h1>
+        <p>Tu cajón @_r?.SlotCodigo es tuyo hasta las @(_r is null ? "" : MxTime.Hora(_r.Fin)).</p>
+        <dl class="u-card u-kv u-status__body">
+            <dt>Cajón</dt><dd>@_r?.SlotCodigo · @_r?.Ubicacion</dd>
+            <dt>Llegada</dt><dd>@(_r?.LlegadaEn is { } ll ? MxTime.Hora(ll) : MxTime.Hora(Clock.Now))</dd>
+            <dt>Te quedan</dt><dd>@(_r is null ? "" : MxTime.Restante(_r.Fin - Clock.Now))</dd>
+        </dl>
+        @if (_r?.TipoAcceso == "tarjeton") { <Banner Kind="info" Icon="info">Lleva el tarjetón visible en el espejo o tablero.</Banner> }
+        <div class="u-status__actions"><Button Href="@($"/reserva/{Id}")">Ver mi reserva</Button></div>
+    </div>
+}
+else if (_vista == Vista.ErrorQr)
+{
+    <div class="u-status" data-testid="llegada-error">
+        <span class="u-status__icon u-status__icon--neg"><Icon Name="x-circle" Size="40" /></span>
+        <h1>@(_codigoEscaneado is not null ? "Ese no es tu cajón" : "No reconocimos ese QR")</h1>
+        <p>@(_codigoEscaneado is not null ? $"Escaneaste el QR del cajón {_codigoEscaneado}. Tu reserva es para el {_r?.SlotCodigo}." : "Escanea el QR pegado en tu cajón. Si no se lee, escribe el número del cajón.")</p>
+        @if (_codigoEscaneado is not null)
+        {
+            <div class="u-card u-status__body u-kv"><dt>Escaneaste</dt><dd>@_codigoEscaneado</dd><dt>Reservaste</dt><dd>@_r?.SlotCodigo</dd></div>
+        }
+        <div class="u-status__actions">
+            <Button OnClick="ReiniciarAsync">Escanear de nuevo</Button>
+            <Button Variant="sec" Href="@($"/reserva/{Id}/ocupado")">¿Se ocupó mi cajón? Reportar</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.ErrorUbicacion)
+{
+    <div class="u-status" data-testid="llegada-ubicacion">
+        <span class="u-status__icon u-status__icon--adv"><Icon Name="locate" Size="40" /></span>
+        <h1>No pudimos confirmar tu ubicación</h1>
+        <p>Necesitamos saber que estás en el estacionamiento. Activa la ubicación precisa y vuelve a intentar.</p>
+        <div class="u-card u-status__body">
+            <h3>Cómo corregirlo</h3>
+            <ol>
+                <li>Permite la ubicación para uPark.</li>
+                <li>Activa la ubicación precisa.</li>
+                <li>Sal a un lugar abierto y reintenta.</li>
+            </ol>
+        </div>
+        <div class="u-status__actions">
+            <Button OnClick="ReiniciarAsync">Intentar de nuevo</Button>
+            <Button Variant="sec" Href="@($"/reserva/{Id}/llegada/manual")">Escribir el número del cajón</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.PermisoCamara)
+{
+    <div class="u-status" data-testid="permiso-camara">
+        <span class="u-status__icon"><Icon Name="camera" Size="40" /></span>
+        <h1>Necesitamos tu cámara</h1>
+        <p>La usamos solo para leer el QR pegado en tu cajón.</p>
+        <ul class="u-status__body">
+            <li>No tomamos ni guardamos fotos.</li>
+            <li>Puedes escribir el número del cajón si prefieres no usarla.</li>
+        </ul>
+        <div class="u-status__actions">
+            <Button OnClick="ReiniciarAsync">Permitir cámara</Button>
+            <Button Variant="sec" Href="@($"/reserva/{Id}/llegada/manual")">Escribir el número del cajón</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.PermisoUbicacion)
+{
+    <div class="u-status" data-testid="permiso-ubicacion">
+        <span class="u-status__icon"><Icon Name="locate" Size="40" /></span>
+        <h1>Necesitamos tu ubicación</h1>
+        <p>La usamos solo para confirmar que estás en el estacionamiento.</p>
+        <ul class="u-status__body">
+            <li>Se consulta al confirmar llegada o reportar un cajón.</li>
+            <li>No guardamos tu recorrido.</li>
+        </ul>
+        <div class="u-status__actions">
+            <Button OnClick="PermitirUbicacionAsync" Loading="_busy">Permitir ubicación</Button>
+            <Button Variant="sec" Href="@($"/reserva/{Id}")">Ahora no</Button>
+        </div>
+    </div>
+}
+else if (_vista == Vista.Expirada)
+{
+    <StatusScreen Tone="neg" Icon="clock" Title="Se acabó el tiempo de tolerancia" Text="@($"No confirmaste tu llegada antes de las {(_r is null ? "" : MxTime.Hora(_r.ToleranciaHasta))}.")">
+        <Actions><Button Href="@($"/reserva/{Id}")">Ver mi reserva</Button></Actions>
+    </StatusScreen>
+}
+
+@code {
+    private enum Vista { Cargando, Scan, Manual, Ok, ErrorQr, ErrorUbicacion, PermisoCamara, PermisoUbicacion, Expirada }
+    private enum Paso { Espera, Verificando, Ok, Error }
+
+    [Parameter] public Guid Id { get; set; }
+
+    private Vista _vista = Vista.Cargando;
+    private ReservationDetail? _r;
+    private Paso _p1, _p2, _p3;
+    private bool _busy, _procesando, _escaneando;
+    private string? _codigo, _errCodigo, _codigoEscaneado;
+
+    private static string Cls(Paso p) => p switch { Paso.Ok => "u-step--ok", Paso.Error => "u-step--err", _ => "" };
+    private static string Txt(Paso p) => p switch { Paso.Espera => "Esperando", Paso.Verificando => "Verificando", Paso.Ok => "Listo", _ => "Revisar" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try { _r = await Api.GetReservationAsync(Id); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        if (_r is null || _r.Estado != ReservaEstados.Pendiente)
+        {
+            Nav.NavigateTo($"/reserva/{Id}", replace: true);
+            return;
+        }
+        if (Nav.Uri.Contains("/llegada/manual", StringComparison.OrdinalIgnoreCase)) { _vista = Vista.Manual; return; }
+        _vista = Vista.Scan;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_vista == Vista.Scan && !_escaneando)
+        {
+            _escaneando = true;
+            var st = await Scanner.StartAsync("qr-video", OnCodigoAsync);
+            if (st != CameraStatus.Disponible)
+            {
+                _escaneando = false;
+                _vista = Vista.PermisoCamara;
+                StateHasChanged();
+            }
+        }
+        else if (_vista != Vista.Scan && _escaneando)
+        {
+            _escaneando = false;
+            await Scanner.StopAsync();
+        }
+    }
+
+    private void IrPermisoCamara()
+    {
+        _vista = Vista.PermisoCamara;
+    }
+
+    private async Task ReiniciarAsync()
+    {
+        _p1 = _p2 = _p3 = Paso.Espera;
+        _procesando = false;
+        _codigoEscaneado = null;
+        _escaneando = false;
+        await Scanner.StopAsync();
+        _vista = Vista.Scan;
+    }
+
+    private async Task OnCodigoAsync(string texto)
+    {
+        if (_procesando) return;
+        await InvokeAsync(async () =>
+        {
+            _procesando = true;
+            _p1 = Paso.Verificando;
+            StateHasChanged();
+            if (!QrToken.TryParse(texto, out var slotId, out _))
+            {
+                _p1 = Paso.Error;
+                _procesando = false;
+                StateHasChanged();
+                return;
+            }
+            _p1 = Paso.Ok;
+            _p2 = Paso.Verificando;
+            StateHasChanged();
+            if (_r is not null && slotId != _r.SlotId)
+            {
+                _p2 = Paso.Error;
+                try { _codigoEscaneado = (await Api.GetSlotAsync(slotId))?.Codigo ?? "otro cajón"; }
+                catch (UparkException) { _codigoEscaneado = "otro cajón"; }
+                await Scanner.StopAsync();
+                _escaneando = false;
+                _vista = Vista.ErrorQr;
+                _procesando = false;
+                StateHasChanged();
+                return;
+            }
+            _p2 = Paso.Ok;
+            _p3 = Paso.Verificando;
+            StateHasChanged();
+            var loc = await Location.GetCurrentAsync();
+            if (!loc.Ok)
+            {
+                _p3 = Paso.Error;
+                await Scanner.StopAsync();
+                _escaneando = false;
+                _vista = loc.Error == LocationError.Denegada ? Vista.PermisoUbicacion : Vista.ErrorUbicacion;
+                _procesando = false;
+                StateHasChanged();
+                return;
+            }
+            var ok = await Run(() => Api.ConfirmArrivalAsync(Id, texto.Trim(), loc.Lat, loc.Lng), e => true);
+            if (ok) { _p3 = Paso.Ok; await TerminarOkAsync(); }
+            else { _p3 = Paso.Error; await ManejarErrorLlegadaAsync(Error); }
+            _procesando = false;
+            StateHasChanged();
+        });
+    }
+
+    private async Task ConfirmarManualAsync()
+    {
+        _errCodigo = null;
+        if (string.IsNullOrWhiteSpace(_codigo)) { _errCodigo = "Escribe el número del cajón."; return; }
+        _busy = true;
+        try
+        {
+            var loc = await Location.GetCurrentAsync();
+            if (!loc.Ok)
+            {
+                _vista = loc.Error == LocationError.Denegada ? Vista.PermisoUbicacion : Vista.ErrorUbicacion;
+                return;
+            }
+            var ok = await Run(() => Api.ConfirmArrivalManualAsync(Id, _codigo!.Trim(), loc.Lat, loc.Lng), e => true);
+            if (ok) await TerminarOkAsync();
+            else if (Error?.Codigo == "cajon_equivocado") _errCodigo = $"Ese no es el cajón que reservaste ({_r?.SlotCodigo}).";
+            else await ManejarErrorLlegadaAsync(Error);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task PermitirUbicacionAsync()
+    {
+        _busy = true;
+        try
+        {
+            var loc = await Location.GetCurrentAsync();
+            if (loc.Ok) { await ReiniciarAsync(); }
+            else Toasts.Error("Sigue sin estar activa. Revisa el permiso de ubicación en los ajustes de tu dispositivo.");
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ManejarErrorLlegadaAsync(UiError? e)
+    {
+        if (e is null) return;
+        await Scanner.StopAsync();
+        _escaneando = false;
+        switch (e.Destino)
+        {
+            case ErrorDestino.LlegadaError: _codigoEscaneado = e.Codigo == "cajon_equivocado" ? (_codigoEscaneado ?? "otro cajón") : null; _vista = Vista.ErrorQr; break;
+            case ErrorDestino.LlegadaUbicacion: _vista = Vista.ErrorUbicacion; break;
+            case ErrorDestino.PaseExpirada: _vista = Vista.Expirada; break;
+            case ErrorDestino.SesionExpirada: Nav.NavigateTo("/sesion-expirada"); break;
+            default:
+                Toasts.Error(e.Mensaje);
+                if (_vista != Vista.Manual) _vista = Vista.Scan;
+                break;
+        }
+    }
+
+    private async Task TerminarOkAsync()
+    {
+        await Scanner.StopAsync();
+        _escaneando = false;
+        try { _r = await Api.GetReservationAsync(Id) ?? _r; } catch (UparkException) { }
+        await State.RefreshVigenteAsync();
+        _vista = Vista.Ok;
+    }
+
+    public override void Dispose()
+    {
+        _ = Scanner.StopAsync();
+        base.Dispose();
+    }
+}

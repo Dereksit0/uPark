@@ -1,0 +1,66 @@
+@page "/reserva/{Id:guid}/extender"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Extender reserva · uPark</PageTitle>
+
+@if (_r is null)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="60%" /><Skeleton Height="120" /></div>
+}
+else
+{
+    <PageHead Title="Extender tu reserva" BackHref="@($"/reserva/{Id}")" />
+    <p class="u-sub">@(_r.Estado == ReservaEstados.Excedida ? "Tu hora ya pasó." : $"Hoy termina a las {MxTime.Hora(_r.Fin)}.") El cajón está libre después, según la app.</p>
+
+    <form class="u-stack" @onsubmit="ExtenderAsync" @onsubmit:preventDefault novalidate>
+        @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+        <fieldset class="u-fieldset">
+            <legend class="u-sr">Cuánto tiempo más</legend>
+            @foreach (var m in new[] { 30, 60 })
+            {
+                var base_ = _r.Fin > Clock.Now ? _r.Fin : Clock.Now;
+                <label class="u-option">
+                    <input type="radio" name="ext" checked="@(_min == m)" @onchange="() => _min = m" />
+                    <span class="u-grow"><strong>+@ReservationRules.EtiquetaDuracion(m)</strong><br /><span class="u-muted u-small">Hasta las @MxTime.Hora(base_.AddMinutes(m))</span></span>
+                </label>
+            }
+        </fieldset>
+        <Banner Kind="info" Icon="info">Solo puedes extender si nadie reservó después. Si el estacionamiento cierra antes, no podrás extender hasta esa hora.</Banner>
+        <Button Type="submit" Loading="_busy" Disabled="@(!State.Online)">Extender @ReservationRules.EtiquetaDuracion(_min)</Button>
+        <Button Variant="sec" Href="@($"/reserva/{Id}")">Ahora no</Button>
+    </form>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private ReservationDetail? _r;
+    private int _min = 30;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try { _r = await Api.GetReservationAsync(Id); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        if (_r is null || _r.Estado is not (ReservaEstados.Activa or ReservaEstados.Excedida)) Nav.NavigateTo($"/reserva/{Id}", replace: true);
+    }
+
+    private async Task ExtenderAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (await Run(() => Api.ExtendReservationAsync(Id, _min), e => true))
+            {
+                await State.RefreshVigenteAsync();
+                Toasts.Success($"Listo: extendimos tu reserva {ReservationRules.EtiquetaDuracion(_min)}.");
+                Nav.NavigateTo($"/reserva/{Id}");
+            }
+            else _error = Error?.Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

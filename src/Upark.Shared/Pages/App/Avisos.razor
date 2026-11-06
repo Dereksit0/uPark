@@ -1,0 +1,155 @@
+@page "/avisos"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Avisos · uPark</PageTitle>
+
+<div class="u-row u-row--between">
+    <h1>Avisos</h1>
+    @if (_items.Any(i => i.NoLeida))
+    {
+        <Button Variant="ghost" Block="false" Small="true" OnClick="MarcarTodoAsync" data-testid="marcar-todo">Marcar todo como leído</Button>
+    }
+</div>
+
+@if (_cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite"><span class="u-sr">Cargando avisos</span><Skeleton Height="64" /><Skeleton Height="64" /><Skeleton Height="64" /></div>
+}
+else if (_error)
+{
+    <StatusScreen Tone="neutro" Icon="@(State.Online ? "alert" : "wifi-off")" Title="@(State.Online ? "Algo salió mal" : "Sin conexión")" Text="No pudimos cargar tus avisos.">
+        <Actions><Button Icon="refresh" OnClick="CargarAsync">Reintentar</Button></Actions>
+    </StatusScreen>
+}
+else if (_items.Count == 0 && _anuncios.Count == 0)
+{
+    <EmptyState Icon="bell" Title="Sin avisos por ahora" Text="Aquí verás recordatorios de tus reservas y cuando se libere un lugar.">
+        <Button Variant="sec" Href="/avisos/preferencias">Preferencias de avisos</Button>
+    </EmptyState>
+}
+else
+{
+    <ul class="u-list u-card u-card--pad0" aria-live="polite" data-testid="lista-avisos">
+        @foreach (var a in _anuncios)
+        {
+            <li class="u-list-item"><Icon Name="megaphone" Size="22" /><div class="u-grow"><strong>@a.Titulo</strong><div class="u-small">@a.Mensaje</div><div class="u-xs u-muted">Aviso de la universidad · @MxTime.HaceCuanto(a.Desde, Clock.Now)</div></div></li>
+        }
+        @foreach (var n in _items)
+        {
+            <li>
+                <button type="button" class="u-list-item" @onclick="() => LeerAsync(n)" aria-label="@($"{(n.NoLeida ? "Sin leer: " : "")}{n.Titulo}. {n.Cuerpo}")">
+                    <Icon Name="@Icono(n.Tipo)" Size="22" />
+                    <span class="u-grow">
+                        <span class="@(n.NoLeida ? "u-strong" : null)">@n.Titulo</span>
+                        <span class="u-small u-muted" style="display:block">@n.Cuerpo</span>
+                        <span class="u-xs u-muted">@MxTime.HaceCuanto(n.CreatedAt, Clock.Now)</span>
+                    </span>
+                    @if (n.NoLeida) { <span class="u-chip u-chip--azul" aria-hidden="true">Nuevo</span> }
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@if (!_cargando && _sugerida is { } sug)
+{
+    <div class="u-card u-stack-sm">
+        <div class="u-row"><Icon Name="bell" Size="22" /><div class="u-grow"><strong>Avísame cuando haya lugar</strong><br /><span class="u-small u-muted">Te avisamos si se libera un cajón en @(State.LotById(sug.LotId)?.Nombre) · @sug.Nombre.</span></div></div>
+        <Button Small="true" Block="false" OnClick="ActivarAsync" Loading="_activando">Activar</Button>
+    </div>
+}
+
+@code {
+    private List<NotificationItem> _items = new();
+    private List<Announcement> _anuncios = new();
+    private bool _cargando = true, _error, _activando;
+    private Section? _sugerida;
+
+    private static string Icono(string tipo) => tipo switch
+    {
+        "reserva" => "check-circle",
+        "por_vencer" => "clock",
+        "expirada" or "cancelada" => "alert",
+        "excedida" => "alert",
+        "lugar" => "parking",
+        "aviso" => "megaphone",
+        _ => "bell",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        State.NotificationArrived += OnAviso;
+        await CargarAsync();
+    }
+
+    private void OnAviso(NotificationItem n)
+    {
+        _items.Insert(0, n);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true; _error = false;
+        StateHasChanged();
+        try
+        {
+            _items = (await Api.GetNotificationsAsync()).ToList();
+            _anuncios = (await Api.GetAnnouncementsAsync()).ToList();
+            State.SetUnread(_items.Count(i => i.NoLeida));
+            // Sugerir «Avísame» para la sección con menos lugares (si está casi llena y aún no tiene aviso)
+            var cand = State.Counts.Where(c => OccupancyRules.Nivel(c.Libres, c.Total) != OcupacionNivel.HayLugar).OrderBy(c => c.Libres).FirstOrDefault();
+            if (cand is not null && !await Api.HasAlertAsync(cand.SectionId)) _sugerida = State.SectionById(cand.SectionId);
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (e.Destino == ErrorDestino.SesionExpirada) Nav.NavigateTo("/sesion-expirada");
+            _error = _items.Count == 0;
+        }
+        _cargando = false;
+    }
+
+    private async Task LeerAsync(NotificationItem n)
+    {
+        if (!n.NoLeida) return;
+        if (await Run(() => Api.MarkNotificationReadAsync(n.Id)))
+        {
+            var i = _items.FindIndex(x => x.Id == n.Id);
+            if (i >= 0) _items[i] = n with { LeidaEn = Clock.Now };
+            State.SetUnread(_items.Count(x => x.NoLeida));
+        }
+    }
+
+    private async Task MarcarTodoAsync()
+    {
+        if (await Run(() => Api.MarkAllNotificationsReadAsync()))
+        {
+            _items = _items.Select(i => i.NoLeida ? i with { LeidaEn = Clock.Now } : i).ToList();
+            State.SetUnread(0);
+        }
+    }
+
+    private async Task ActivarAsync()
+    {
+        if (_sugerida is null) return;
+        _activando = true;
+        try
+        {
+            if (await Run(() => Api.SetAlertAsync(_sugerida.Id, true)))
+            {
+                Toasts.Success("Listo. Te avisaremos cuando se libere un cajón.");
+                _sugerida = null;
+            }
+        }
+        finally { _activando = false; }
+    }
+
+    public override void Dispose()
+    {
+        State.NotificationArrived -= OnAviso;
+        base.Dispose();
+    }
+}

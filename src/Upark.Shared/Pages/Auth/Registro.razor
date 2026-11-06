@@ -1,0 +1,66 @@
+@page "/registro"
+@layout AuthLayout
+@inject IAuthService Auth
+@inject FlowState Flow
+@inject NavigationManager Nav
+
+<PageTitle>Crear cuenta · uPark</PageTitle>
+
+<PageHead Title="Crear cuenta" BackHref="/login" Subtitle="Paso 1 de 3: tus datos. Después verificamos tu correo." />
+
+<form class="u-stack" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    @if (_errorGeneral is not null)
+    {
+        <Banner Kind="neg" Role="alert">@_errorGeneral</Banner>
+    }
+    <TextField Label="Nombre completo" @bind-Value="_nombre" Icon="user" Placeholder="Nombre y apellidos" Autocomplete="name" AutoCapitalize="words"
+               Error="@_errNombre" Required="true" MaxLength="120" />
+    <TextField Label="Correo electrónico" @bind-Value="_email" Type="email" Icon="mail" Placeholder="nombre@correo.com" Autocomplete="email" InputMode="email"
+               Hint="Cualquier correo. Enviaremos un código a este correo." Error="@_errEmail" Required="true" />
+    <div class="u-stack-sm">
+        <PasswordField Label="Contraseña" @bind-Value="_password" Placeholder="Mínimo 8 caracteres" Autocomplete="new-password" Error="@_errPass" Required="true" />
+        <PasswordChecklist Password="@_password" />
+    </div>
+    <div>
+        <label class="u-check">
+            <input type="checkbox" @bind="_acepto" aria-describedby="@(_errAcepto is null ? null : "acepto-err")" />
+            <span>Acepto el <a href="/cuenta/reglamento" target="_blank" rel="noopener">reglamento del estacionamiento</a> y el <a href="/cuenta/privacidad" target="_blank" rel="noopener">aviso de privacidad</a>.</span>
+        </label>
+        @if (_errAcepto is not null)
+        {
+            <p id="acepto-err" class="u-error" role="alert"><Icon Name="alert" Size="16" />@_errAcepto</p>
+        }
+    </div>
+    <Button Type="submit" Loading="_busy">Continuar</Button>
+</form>
+
+@code {
+    private string? _nombre, _email, _password;
+    private bool _acepto, _busy;
+    private string? _errNombre, _errEmail, _errPass, _errAcepto, _errorGeneral;
+
+    private async Task SubmitAsync()
+    {
+        _errNombre = _errEmail = _errPass = _errAcepto = _errorGeneral = null;
+        if (string.IsNullOrWhiteSpace(_nombre) || _nombre.Trim().Length < 2) _errNombre = "Escribe tu nombre completo.";
+        if (!EmailRules.IsValid(_email)) _errEmail = "Escribe un correo válido.";
+        if (!PasswordRules.Check(_password).Valida) _errPass = "La contraseña no cumple los requisitos.";
+        if (!_acepto) _errAcepto = "Debes aceptar el reglamento y el aviso de privacidad.";
+        if (_errNombre is not null || _errEmail is not null || _errPass is not null || _errAcepto is not null) return;
+
+        _busy = true;
+        try
+        {
+            await Auth.SignUpAsync(_email!, _password!, _nombre!);
+            await Flow.SetPendingEmailAsync(EmailRules.Normalize(_email));
+            Nav.NavigateTo("/verificar");
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (ex is UparkException { Codigo: "contrasena_debil" }) _errPass = e.Mensaje;
+            else _errorGeneral = e.Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}

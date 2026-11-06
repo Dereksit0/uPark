@@ -1,0 +1,94 @@
+@page "/reserva/{Id:guid}/ocupado"
+@layout AppLayout
+@inherits UparkPage
+@inject ILocationService Location
+
+<PageTitle>Reportar cajón · uPark</PageTitle>
+
+@if (_resultado is { Reasignada: true } ok)
+{
+    <div class="u-status" data-testid="reasignado">
+        <span class="u-status__icon u-status__icon--pos"><Icon Name="check-circle" Size="40" /></span>
+        <h1>Te asignamos otro cajón</h1>
+        <p>Tu nuevo cajón es <strong>@ok.Cajon</strong>. No se te marcó falta. Escanea su QR al llegar.</p>
+        <div class="u-status__actions"><Button Href="@($"/reserva/{ok.ReservaId}")">Ver mi reserva</Button></div>
+    </div>
+}
+else if (_resultado is { Verificado: true, Reasignada: false })
+{
+    <StatusScreen Tone="adv" Icon="alert" Title="Recibimos tu reporte" Text="No encontramos otro cajón libre en esta sección ahora mismo. Avisamos a seguridad; tu reserva sigue vigente.">
+        <Actions><Button Href="@($"/reserva/{Id}")">Ver mi reserva</Button><Button Variant="sec" Href="/estacionamientos">Elegir otra sección</Button></Actions>
+    </StatusScreen>
+}
+else if (_resultado is { Verificado: false })
+{
+    <StatusScreen Tone="adv" Icon="locate" Title="No pudimos confirmar tu ubicación" Text="Para reasignarte sin falta necesitamos saber que estás en el estacionamiento. Tu reporte quedó registrado para revisión.">
+        <Actions><Button OnClick="Reintentar">Intentar de nuevo</Button><Button Variant="sec" Href="@($"/reserva/{Id}")">Volver a mi reserva</Button></Actions>
+    </StatusScreen>
+}
+else if (_r is null)
+{
+    <div class="u-stack" aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="32" Width="60%" /><Skeleton Height="200" /></div>
+}
+else
+{
+    <PageHead Title="Reportar cajón" BackHref="@($"/reserva/{Id}")" />
+    <form class="u-stack" @onsubmit="EnviarAsync" @onsubmit:preventDefault novalidate>
+        <h2>¿Qué pasó con @_r.SlotCodigo?</h2>
+        @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+        <fieldset class="u-fieldset">
+            <legend class="u-sr">Qué pasó</legend>
+            @foreach (var (val, txt) in Opciones)
+            {
+                <label class="u-option"><input type="radio" name="motivo" checked="@(_tipo == val)" @onchange="() => _tipo = val" /><span>@txt</span></label>
+            }
+        </fieldset>
+        <Banner Kind="info" Icon="shield">Si el reporte es cierto, no se te marca falta. Lo verificamos con tu ubicación, te damos otro cajón libre y avisamos a seguridad.</Banner>
+        <Button Type="submit" Icon="refresh" Loading="_busy" Disabled="@(!State.Online)">Enviar reporte y recibir otro</Button>
+        <Button Variant="sec" Href="@($"/reserva/{Id}")">Cancelar</Button>
+    </form>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private static readonly (string, string)[] Opciones =
+    {
+        ("ocupado", "Hay otro carro estacionado"),
+        ("otro", "Hay un obstáculo"),
+        ("danado", "El cajón está dañado"),
+        ("qr_ilegible", "El QR no se lee"),
+    };
+
+    private ReservationDetail? _r;
+    private string _tipo = "ocupado";
+    private bool _busy;
+    private string? _error;
+    private ReassignResult? _resultado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try { _r = await Api.GetReservationAsync(Id); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        if (_r is null || _r.Estado != ReservaEstados.Pendiente) Nav.NavigateTo($"/reserva/{Id}", replace: true);
+    }
+
+    private void Reintentar() => _resultado = null;
+
+    private async Task EnviarAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var loc = await Location.GetCurrentAsync();
+            ReassignResult? res = null;
+            var ok = await Run(async () => res = await Api.ReportAndReassignAsync(Id, _tipo, loc.Ok ? loc.Lat : null, loc.Ok ? loc.Lng : null), e => true);
+            if (!ok) { _error = Error?.Mensaje; return; }
+            _resultado = res;
+            await State.RefreshVigenteAsync();
+        }
+        finally { _busy = false; }
+    }
+}

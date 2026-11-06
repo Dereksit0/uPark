@@ -1,0 +1,47 @@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject AppState State
+
+<header class="u-topnav">
+    <div class="u-topnav__in">
+        <a class="u-topnav__brand" href="/estacionamientos"><img src="_content/Upark.Shared/img/logo.png" alt="" width="36" height="38" />uPark</a>
+        <nav class="u-topnav__links" aria-label="Principal">
+            @foreach (var i in NavItems.Principales)
+            {
+                var activa = NavItems.Activa(i, Path);
+                <a class="u-topnav__link" href="@i.Href" aria-current="@(activa ? "page" : null)">
+                    @i.Label
+                    @if (i.Href == "/avisos" && State.Unread > 0)
+                    {
+                        <span class="u-badge u-badge--inline" aria-hidden="true">@(State.Unread > 9 ? "9+" : State.Unread.ToString())</span>
+                        <span class="u-sr">, @State.Unread sin leer</span>
+                    }
+                </a>
+            }
+        </nav>
+        @if (State.Profile?.EsPersonal == true)
+        {
+            <a class="u-topnav__link" href="/admin">Administración</a>
+        }
+        <a class="u-avatar" href="/cuenta" aria-label="Mi cuenta">@(State.Profile?.Iniciales ?? "U")</a>
+    </div>
+</header>
+
+@code {
+    private string Path => NavItems.PathOf(Nav.Uri, Nav.BaseUri);
+
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnLocation;
+        State.Changed += OnState;
+    }
+
+    private void OnLocation(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+    private void OnState() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocation;
+        State.Changed -= OnState;
+    }
+}

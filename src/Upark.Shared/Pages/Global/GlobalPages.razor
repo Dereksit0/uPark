@@ -1,0 +1,21 @@
+@page "/sesion-expirada"
+@layout PlainLayout
+@inject IAuthService Auth
+@inject AppState State
+@inject NavigationManager Nav
+
+<PageTitle>Tu sesión expiró · uPark</PageTitle>
+
+<StatusScreen Tone="adv" Icon="lock" Title="Tu sesión expiró" Text="Por seguridad, vuelve a iniciar sesión. Tus reservas siguen vigentes." TestId="sesion-expirada">
+    <Actions><Button OnClick="IrAsync">Iniciar sesión</Button></Actions>
+</StatusScreen>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        // La sesión ya no sirve: se limpia en el dispositivo.
+        if (Auth.IsSignedIn) await State.SignOutAsync();
+    }
+
+    private void IrAsync() => Nav.NavigateTo("/login", replace: true);
+}

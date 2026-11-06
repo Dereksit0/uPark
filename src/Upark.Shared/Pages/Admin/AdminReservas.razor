@@ -1,0 +1,123 @@
+@page "/admin/reservas"
+@layout AdminLayout
+@inherits UparkPage
+
+<PageTitle>Reservas · Administración uPark</PageTitle>
+
+<div>
+    <h1>Reservas</h1>
+    <p class="u-sub">Todas las reservas con filtros</p>
+</div>
+
+<div class="u-row u-row--wrap" role="group" aria-label="Filtros">
+    <div class="u-field"><label class="u-label" for="f-rango">Periodo</label>
+        <select id="f-rango" class="u-select" @onchange="OnRango">
+            <option value="hoy" selected="@(_rango == "hoy")">Hoy</option>
+            <option value="ayer" selected="@(_rango == "ayer")">Ayer</option>
+            <option value="semana" selected="@(_rango == "semana")">Últimos 7 días</option>
+            <option value="proximos" selected="@(_rango == "proximos")">Próximos 2 días</option>
+        </select></div>
+    <div class="u-field"><label class="u-label" for="f-est">Estado</label>
+        <select id="f-est" class="u-select" @onchange="OnEstado">
+            <option value="" selected="@(_estado == "")">Todos los estados</option>
+            @foreach (var s in new[] { "pendiente", "activa", "excedida", "finalizada", "expirada", "cancelada", "reasignada" })
+            {
+                <option value="@s" selected="@(_estado == s)">@ReservationRules.EtiquetaEstado(s)</option>
+            }
+        </select></div>
+    <div class="u-field"><label class="u-label" for="f-lot">Estacionamiento</label>
+        <select id="f-lot" class="u-select" @onchange="OnLot">
+            <option value="" selected="@(_lot == "")">Todos los estacionamientos</option>
+            @foreach (var l in State.Lots) { <option value="@l.Id" selected="@(_lot == l.Id.ToString())">@l.Nombre</option> }
+        </select></div>
+    <p class="u-muted" aria-live="polite" style="margin-left:auto" data-testid="total">@_lista.Count reservas</p>
+</div>
+
+<section class="u-card u-stack" aria-labelledby="h-lst">
+    <h2 id="h-lst">Listado</h2>
+    @if (_cargando) { <div aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="160" /></div> }
+    else
+    {
+        <div class="u-table-wrap">
+            <table class="u-table">
+                <thead><tr><th>Horario</th><th>Usuario</th><th>Placas</th><th>Cajón</th><th>Estado</th><th><span class="u-sr">Detalle</span></th></tr></thead>
+                <tbody>
+                    @foreach (var r in _lista)
+                    {
+                        <tr>
+                            <td>@(_rango is "hoy" ? MxTime.Rango(r.Inicio, r.Fin).Replace(" a ", "–") : $"{MxTime.DiaCorto(r.Inicio)} {MxTime.Hora(r.Inicio)}–{MxTime.Hora(r.Fin)}")</td>
+                            <td>@Corto(r.UsuarioNombre)</td>
+                            <td>@r.Placas</td>
+                            <td>@r.LotNombre · @r.SectionNombre · @r.SlotCodigo</td>
+                            <td><StatusChip Kind="@r.Estado" /></td>
+                            <td><button type="button" class="u-btn u-btn--ghost u-btn--sm" style="width:auto" @onclick="() => _det = r" aria-label="Ver detalle de @r.SlotCodigo">Ver</button></td>
+                        </tr>
+                    }
+                    @if (_lista.Count == 0) { <tr><td colspan="6" class="u-muted">No hay reservas con esos filtros.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<Sheet Open="@(_det is not null)" OnClose="() => _det = null" Title="@($"Reserva {_det?.SlotCodigo}")">
+    @if (_det is { } d)
+    {
+        <dl class="u-kv">
+            <dt>Estado</dt><dd><StatusChip Kind="@d.Estado" /></dd>
+            <dt>Usuario</dt><dd>@(d.UsuarioNombre ?? "Cuenta eliminada")</dd>
+            <dt>Correo</dt><dd>@(EmailRules.Mask(d.UsuarioEmail))</dd>
+            <dt>Acceso</dt><dd>@(d.TipoAcceso == "invitado" ? "Invitado" : "Tarjetón")</dd>
+            <dt>Placas</dt><dd>@d.Placas</dd>
+            <dt>Cajón</dt><dd>@d.SlotCodigo · @d.Ubicacion</dd>
+            <dt>Horario</dt><dd>@MxTime.HorarioReserva(d.Inicio, d.Fin, Clock.Now)</dd>
+            <dt>Llegada</dt><dd>@(d.LlegadaEn is { } l ? MxTime.Hora(l) : "-")</dd>
+            <dt>Salida</dt><dd>@(d.SalidaEn is { } s ? MxTime.Hora(s) : "-")</dd>
+        </dl>
+        <Button Variant="sec" OnClick="() => _det = null">Cerrar</Button>
+    }
+</Sheet>
+
+@code {
+    private string _rango = "hoy", _estado = "", _lot = "";
+    private bool _cargando = true;
+    private List<ReservationDetail> _lista = new();
+    private ReservationDetail? _det;
+
+    private static string Corto(string? n)
+    {
+        if (string.IsNullOrWhiteSpace(n)) return "-";
+        var p = n.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return p.Length < 2 ? p[0] : $"{p[0]} {p[1][0]}.";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        if (State.Lots.Count == 0) { try { await State.LoadCatalogAsync(); } catch (UparkException) { } }
+        await CargarAsync();
+    }
+
+    private Task OnRango(ChangeEventArgs e) { _rango = e.Value?.ToString() ?? "hoy"; return CargarAsync(); }
+    private Task OnEstado(ChangeEventArgs e) { _estado = e.Value?.ToString() ?? ""; return CargarAsync(); }
+    private Task OnLot(ChangeEventArgs e) { _lot = e.Value?.ToString() ?? ""; return CargarAsync(); }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        var hoy = MxTime.FromMx(MxTime.Fecha(Clock.Now), TimeSpan.Zero);
+        var (desde, hasta) = _rango switch
+        {
+            "ayer" => (hoy.AddDays(-1), hoy),
+            "semana" => (hoy.AddDays(-6), hoy.AddDays(1)),
+            "proximos" => (hoy, hoy.AddDays(2)),
+            _ => (hoy, hoy.AddDays(1)),
+        };
+        try
+        {
+            _lista = (await Api.GetAdminReservationsAsync(desde, hasta, string.IsNullOrEmpty(_estado) ? null : _estado, Guid.TryParse(_lot, out var g) ? g : null)).ToList();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        _cargando = false;
+    }
+}

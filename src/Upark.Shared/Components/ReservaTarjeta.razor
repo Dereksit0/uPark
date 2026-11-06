@@ -1,0 +1,21 @@
+@* Tarjeta de reserva para listados (cliente y administración). *@
+<div class="u-card u-stack-sm" data-testid="reserva-@R.Estado">
+    <a class="u-row" href="/reserva/@R.Id" style="color:inherit">
+        <div class="u-grow">
+            <strong>@R.SlotCodigo</strong>
+            <div class="u-small u-muted">@ReservationRules.ResumenHistorial(R, Ahora)</div>
+        </div>
+        <StatusChip Kind="@R.Estado" />
+        <Icon Name="chevron-right" />
+    </a>
+    @if (Repetir)
+    {
+        <Button Variant="sec" Small="true" Block="false" Href="@($"/reservar/{R.SlotId}")" Icon="refresh">Reservar de nuevo</Button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReservationDetail R { get; set; } = default!;
+    [Parameter] public DateTimeOffset Ahora { get; set; }
+    [Parameter] public bool Repetir { get; set; }
+}

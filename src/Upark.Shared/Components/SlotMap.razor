@@ -1,0 +1,95 @@
+@* Plano SVG de una sección. Estados: libre = contorno verde · ocupado = relleno pizarra · reservado = rayado ámbar ·
+   mantenimiento = gris con X · accesible = borde azul con punto. Cada cajón es un botón con nombre accesible. *@
+<div class="u-mapwrap">
+    <div class="u-mapzoom">
+        <button type="button" class="u-iconbtn u-iconbtn--solid" aria-label="Acercar" @onclick="() => Zoom(0.25)"><Icon Name="plus" /></button>
+        <button type="button" class="u-iconbtn u-iconbtn--solid" aria-label="Alejar" @onclick="() => Zoom(-0.25)"><Icon Name="minus" /></button>
+    </div>
+    <div class="u-mapscroll" tabindex="0" role="group" aria-label="Plano de la sección. Usa Tab para recorrer los cajones.">
+        <svg class="u-map" width="@(Layout.Ancho * _zoom)" height="@(Layout.Alto * _zoom)" viewBox="0 0 @Layout.Ancho @Layout.Alto" role="group" aria-label="Cajones" data-testid="slot-map">
+            <defs>
+                <pattern id="u-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <rect width="8" height="8" fill="#FFF3DC" />
+                    <rect width="4" height="8" fill="#F5A524" />
+                </pattern>
+            </defs>
+            @foreach (var p in Layout.Slots)
+            {
+                var s = p.Slot;
+                var dim = SoloLibres && !s.Libre;
+                var sel = SelectedId == s.Id;
+                var estado = s.Reservable || s.Estado != SlotEstados.Libre ? s.Estado : "libre";
+                <g class="u-slot @(dim ? "u-slot--dim" : null) @(sel ? "u-slot--sel" : null)" tabindex="0" role="button" data-slot="@s.Codigo" data-estado="@estado"
+                   aria-label="@Label(s)" aria-pressed="@(sel ? "true" : "false")"
+                   @onclick="() => Pick(s)" @onkeydown="e => Key(e, s)">
+                    <rect class="fondo" x="@p.X" y="@p.Y" width="@p.Ancho" height="@p.Alto" rx="6"
+                          fill="@Fill(s)" />
+                    <rect class="marco" x="@(p.X + 1)" y="@(p.Y + 1)" width="@(p.Ancho - 2)" height="@(p.Alto - 2)" rx="5" fill="none"
+                          stroke="@Stroke(s)" stroke-width="@(s.EsAccesible ? 4 : 2)" />
+                    @if (s.Estado == SlotEstados.Mantenimiento)
+                    {
+                        <path d="M@(p.X + 10) @(p.Y + 12) L@(p.X + p.Ancho - 10) @(p.Y + p.Alto - 22) M@(p.X + p.Ancho - 10) @(p.Y + 12) L@(p.X + 10) @(p.Y + p.Alto - 22)" stroke="#3E4C61" stroke-width="3" stroke-linecap="round" />
+                    }
+                    @if (s.EsAccesible)
+                    {
+                        <circle cx="@(p.X + 9)" cy="@(p.Y + 9)" r="4" fill="#042C8D" />
+                    }
+                    <text x="@(p.X + p.Ancho / 2)" y="@(p.Y + p.Alto - 8)" text-anchor="middle" font-size="12" fill="@TextColor(s)">@s.Codigo</text>
+                </g>
+            }
+        </svg>
+    </div>
+</div>
+
+@code {
+    private double _zoom = 1.0;
+
+    [Parameter, EditorRequired] public SlotLayoutResult Layout { get; set; } = new(Array.Empty<PositionedSlot>(), 0, 0);
+    [Parameter] public Guid? SelectedId { get; set; }
+    [Parameter] public bool SoloLibres { get; set; }
+    [Parameter] public EventCallback<SlotInfo> OnSelect { get; set; }
+
+    private void Zoom(double d) => _zoom = Math.Clamp(_zoom + d, 0.6, 2.0);
+
+    private Task Pick(SlotInfo s) => OnSelect.InvokeAsync(s);
+
+    private async Task Key(KeyboardEventArgs e, SlotInfo s)
+    {
+        if (e.Key is "Enter" or " ") await Pick(s);
+    }
+
+    private static string Fill(SlotInfo s) => s.Estado switch
+    {
+        SlotEstados.Ocupado => "#5B6B80",
+        SlotEstados.Reservado => "url(#u-hatch)",
+        SlotEstados.Mantenimiento => "#D5D9E0",
+        _ => s.Reservable ? "#FFFFFF" : "#F1F2F5",
+    };
+
+    private static string Stroke(SlotInfo s)
+    {
+        if (s.EsAccesible) return "#042C8D";
+        return s.Estado switch
+        {
+            SlotEstados.Ocupado => "#5B6B80",
+            SlotEstados.Reservado => "#8F5700",
+            SlotEstados.Mantenimiento => "#8A94A3",
+            _ => "#1B7A3E",
+        };
+    }
+
+    private static string TextColor(SlotInfo s) => s.Estado == SlotEstados.Ocupado ? "#FFFFFF" : "#08122A";
+
+    private static string Label(SlotInfo s)
+    {
+        var estado = s.Estado switch
+        {
+            SlotEstados.Libre => s.Reservable ? "libre" : "libre, solo caseta",
+            SlotEstados.Ocupado => "ocupado según la app",
+            SlotEstados.Reservado => "reservado",
+            SlotEstados.Mantenimiento => "en mantenimiento",
+            _ => s.Estado,
+        };
+        return $"Cajón {s.Codigo}, {estado}{(s.EsAccesible ? ", accesible" : "")}";
+    }
+}

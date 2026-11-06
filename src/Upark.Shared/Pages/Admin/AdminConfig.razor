@@ -1,0 +1,309 @@
+@page "/admin/config"
+@layout AdminLayout
+@inherits UparkPage
+@using System.Text.Json
+@using System.Globalization
+
+<PageTitle>Configuración · Administración uPark</PageTitle>
+
+<div>
+    <h1>Configuración</h1>
+    <p class="u-sub">Cambios aplican de inmediato · quedan en la bitácora</p>
+</div>
+
+@if (_cargando)
+{
+    <div aria-busy="true"><span class="u-sr">Cargando</span><Skeleton Height="240" /></div>
+}
+else
+{
+    @foreach (var l in State.Lots.Where(l => l.SinCoordenadas))
+    {
+        <Banner Kind="adv" Icon="alert" Role="status">Las coordenadas de @l.Nombre siguen en 0,0 (marcador). Mientras no las captures, nadie podrá confirmar llegada con GPS. Captúralas en «Ubicación de los estacionamientos».</Banner>
+    }
+
+    <section class="u-card u-stack" aria-labelledby="h-reglas">
+        <h2 id="h-reglas">Reglas de reserva</h2>
+        <div class="u-grid u-grid--3">
+            @foreach (var (clave, etiqueta, hint) in Reglas)
+            {
+                <div class="u-field">
+                    <label class="u-label" for="s-@clave">@etiqueta</label>
+                    <input id="s-@clave" class="u-input" type="number" min="0" inputmode="numeric" value="@Val(clave)" @onchange='e => _vals[clave] = e.Value?.ToString() ?? ""' />
+                    @if (hint is not null) { <p class="u-hint">@hint</p> }
+                </div>
+            }
+            <div class="u-field">
+                <label class="u-label" for="s-vig">Reservas vigentes por usuario</label>
+                <input id="s-vig" class="u-input" type="number" value="1" disabled aria-describedby="s-vig-h" />
+                <p id="s-vig-h" class="u-hint">Fijo en 1 por diseño del servidor.</p>
+            </div>
+        </div>
+        <Switch Label="Los invitados pueden reservar" Description="Si se apaga, los invitados solo ven el mapa." Value="_invitado" ValueChanged="v => _invitado = v" />
+        <Button Block="false" Icon="check" Loading="_busy" OnClick="GuardarReglasAsync" data-testid="guardar-reglas">Guardar cambios</Button>
+    </section>
+
+    <section class="u-card u-stack" aria-labelledby="h-sec">
+        <h2 id="h-sec">Secciones, tiempo máximo y cajones reservables</h2>
+        <div class="u-table-wrap">
+            <table class="u-table">
+                <thead><tr><th>Estacionamiento</th><th>Nombre de la sección</th><th>Cajones</th><th>Tiempo máximo (min)</th><th>% reservable</th><th><span class="u-sr">Guardar</span></th></tr></thead>
+                <tbody>
+                    @foreach (var s in State.Sections.OrderBy(x => State.LotById(x.LotId)?.Nombre).ThenBy(x => x.Nombre))
+                    {
+                        var f = Fila(s);
+                        <tr>
+                            <td>@State.LotById(s.LotId)?.Nombre</td>
+                            <td><input class="u-input" style="min-width:140px" aria-label="Nombre de @State.LotById(s.LotId)?.Nombre @s.Nombre" value="@f.Nombre" @onchange="e => f.Nombre = e.Value?.ToString() ?? s.Nombre" /></td>
+                            <td>@(State.CountOf(s.Id)?.Total ?? 0)</td>
+                            <td><input class="u-input" style="width:110px" type="number" min="15" max="720" placeholder="sin límite" aria-label="Tiempo máximo de @s.Nombre" value="@f.Max" @onchange='e => f.Max = e.Value?.ToString() ?? ""' /></td>
+                            <td><input class="u-input" style="width:90px" type="number" min="0" max="100" placeholder="%" aria-label="Porcentaje reservable de @s.Nombre" value="@f.Pct" @onchange='e => f.Pct = e.Value?.ToString() ?? ""' /></td>
+                            <td><Button Small="true" Block="false" Variant="sec" OnClick="() => GuardarSeccionAsync(s)">Guardar</Button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="u-hint">Los nombres oficiales de las secciones y el número de cajones reales los define la universidad. «% reservable» marca cuántos cajones normales se pueden reservar desde la app; el resto queda para caseta.</p>
+    </section>
+
+    <section class="u-card u-stack" aria-labelledby="h-hor">
+        <h2 id="h-hor">Horarios</h2>
+        <div class="u-field" style="max-width:320px">
+            <label class="u-label" for="lot-h">Estacionamiento</label>
+            <select id="lot-h" class="u-select" @onchange="e => _lotH = Guid.Parse(e.Value!.ToString()!)">
+                @foreach (var l in State.Lots) { <option value="@l.Id" selected="@(_lotH == l.Id)">@l.Nombre</option> }
+            </select>
+        </div>
+        <div class="u-table-wrap">
+            <table class="u-table">
+                <thead><tr><th>Día</th><th>Abre</th><th>Cierra</th><th>Cerrado</th><th><span class="u-sr">Guardar</span></th></tr></thead>
+                <tbody>
+                    @foreach (var d in new[] { 1, 2, 3, 4, 5, 6, 0 })
+                    {
+                        var h = Hor(d);
+                        <tr>
+                            <td>@Cap(MxTime.NombreDia(d))</td>
+                            <td><input class="u-input" style="width:130px" type="time" aria-label="Abre el @MxTime.NombreDia(d)" value="@h.Abre" disabled="@h.Cerrado" @onchange='e => h.Abre = e.Value?.ToString() ?? ""' /></td>
+                            <td><input class="u-input" style="width:130px" type="time" aria-label="Cierra el @MxTime.NombreDia(d)" value="@h.Cierra" disabled="@h.Cerrado" @onchange='e => h.Cierra = e.Value?.ToString() ?? ""' /></td>
+                            <td><input type="checkbox" style="width:22px;height:22px" aria-label="Cerrado el @MxTime.NombreDia(d)" checked="@h.Cerrado" @onchange="e => h.Cerrado = (bool)(e.Value ?? false)" /></td>
+                            <td><Button Small="true" Block="false" Variant="sec" OnClick="() => GuardarHorarioAsync(d)">Guardar</Button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <h3>Festivos y días sin servicio</h3>
+        <form class="u-row u-row--wrap" style="align-items:flex-end" @onsubmit="AgregarFestivoAsync" @onsubmit:preventDefault>
+            <div class="u-field"><label class="u-label" for="fest">Fecha</label><input id="fest" type="date" class="u-input" @bind="_festFecha" /></div>
+            <div class="u-field u-grow"><label class="u-label" for="fest-m">Motivo (opcional)</label><input id="fest-m" class="u-input" maxlength="80" @bind="_festMotivo" placeholder="Día festivo" /></div>
+            <Button Type="submit" Block="false" Variant="sec" Icon="plus">Agregar</Button>
+        </form>
+        <ul class="u-stack-sm" style="list-style:none;padding:0;margin:0">
+            @foreach (var c in State.ClosedDates)
+            {
+                <li class="u-row"><span class="u-grow">@MxTime.DiaLargo(MxTime.FromMx(c.Date, TimeSpan.Zero))@(string.IsNullOrEmpty(c.Motivo) ? "" : $" · {c.Motivo}")</span><button type="button" class="u-iconbtn" aria-label="Quitar @c.Fecha" @onclick="() => QuitarFestivoAsync(c)"><Icon Name="trash" /></button></li>
+            }
+            @if (State.ClosedDates.Count == 0) { <li class="u-small u-muted">No hay días sin servicio capturados.</li> }
+        </ul>
+    </section>
+
+    <section class="u-card u-stack" aria-labelledby="h-geo">
+        <h2 id="h-geo">Ubicación de los estacionamientos</h2>
+        <p class="u-hint">Centro del estacionamiento y radio permitido para confirmar llegada con GPS. Captura las coordenadas reales (por ejemplo, desde Google Maps: clic derecho en el centro del estacionamiento).</p>
+        @foreach (var l in State.Lots)
+        {
+            var g = Geo(l);
+            <div class="u-grid u-grid--4" style="align-items:end">
+                <strong>@l.Nombre</strong>
+                <div class="u-field"><label class="u-label" for="la-@l.Id">Latitud</label><input id="la-@l.Id" class="u-input" inputmode="decimal" value="@g.Lat" @onchange='e => g.Lat = e.Value?.ToString() ?? ""' /></div>
+                <div class="u-field"><label class="u-label" for="lo-@l.Id">Longitud</label><input id="lo-@l.Id" class="u-input" inputmode="decimal" value="@g.Lng" @onchange='e => g.Lng = e.Value?.ToString() ?? ""' /></div>
+                <div class="u-field"><label class="u-label" for="ra-@l.Id">Radio (m)</label><input id="ra-@l.Id" class="u-input" type="number" min="20" max="1000" value="@g.Radio" @onchange='e => g.Radio = e.Value?.ToString() ?? ""' /></div>
+                <Button Small="true" Block="false" Variant="sec" OnClick="() => GuardarGeoAsync(l)">Guardar</Button>
+            </div>
+        }
+    </section>
+
+    <section class="u-card u-stack" aria-labelledby="h-txt">
+        <h2 id="h-txt">Contacto, textos legales y plataforma</h2>
+        <div class="u-grid u-grid--2">
+            <TextField Label="Teléfono de Seguridad" Value="@Texto("telefono_seguridad")" ValueChanged='v => _vals["telefono_seguridad"] = v ?? ""' InputMode="tel" Icon="phone" />
+            <TextField Label="Correo de soporte" Value="@Texto("correo_soporte")" ValueChanged='v => _vals["correo_soporte"] = v ?? ""' Type="email" Icon="mail" />
+        </div>
+        <div class="u-field"><label class="u-label" for="t-priv">Aviso de privacidad</label><textarea id="t-priv" class="u-input" style="height:140px;padding:10px 14px" @onchange='e => _vals["texto_privacidad"] = e.Value?.ToString() ?? ""'>@Texto("texto_privacidad")</textarea><p class="u-hint">Texto legal definido por la universidad. Si está vacío, la app muestra «Texto legal por definir».</p></div>
+        <div class="u-field"><label class="u-label" for="t-term">Términos de uso</label><textarea id="t-term" class="u-input" style="height:140px;padding:10px 14px" @onchange='e => _vals["texto_terminos"] = e.Value?.ToString() ?? ""'>@Texto("texto_terminos")</textarea></div>
+        <div class="u-grid u-grid--2">
+            <TextField Label="Versión mínima de la app" Value="@Texto("app_version_minima")" ValueChanged='v => _vals["app_version_minima"] = v ?? ""' Hint="Quien tenga una versión menor verá «Hay una versión nueva»." />
+        </div>
+        <Switch Label="Modo mantenimiento" Description="Muestra «uPark está en mantenimiento» a todos los usuarios." Value="_mantenimiento" ValueChanged="v => _mantenimiento = v" />
+        <Button Block="false" Icon="check" Loading="_busy" OnClick="GuardarTextosAsync">Guardar cambios</Button>
+    </section>
+}
+
+@code {
+    private static readonly (string, string, string?)[] Reglas =
+    {
+        ("tolerancia_min", "Tolerancia para llegar (min)", null),
+        ("faltas_para_bloqueo", "Faltas para bloqueo", "Dentro de la ventana de días."),
+        ("ventana_faltas_dias", "Ventana de faltas (días)", null),
+        ("dias_bloqueo", "Días de bloqueo", null),
+        ("gracia_min", "Gracia al terminar (min)", "Después pasa a «excedida»."),
+        ("anticipacion_max_h", "Anticipación máxima (h)", null),
+        ("llegada_anticipada_min", "Llegada permitida desde (min antes)", null),
+        ("max_vehiculos", "Vehículos por usuario", null),
+        ("retencion_meses", "Retención de reservas (meses)", "Después se anonimizan."),
+    };
+
+    private sealed class SecForm { public string Nombre = ""; public string Max = ""; public string Pct = ""; }
+    private sealed class HorForm { public string Abre = "05:00"; public string Cierra = "22:00"; public bool Cerrado; }
+    private sealed class GeoForm { public string Lat = "", Lng = "", Radio = ""; }
+
+    private readonly Dictionary<string, string> _vals = new();
+    private readonly Dictionary<Guid, SecForm> _secs = new();
+    private readonly Dictionary<(Guid, int), HorForm> _hors = new();
+    private readonly Dictionary<Guid, GeoForm> _geos = new();
+    private bool _cargando = true, _busy, _invitado, _mantenimiento;
+    private Guid _lotH;
+    private DateTime? _festFecha;
+    private string? _festMotivo;
+
+    private static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
+    private string Val(string clave) => _vals.TryGetValue(clave, out var v) ? v : "";
+    private string Texto(string clave) => _vals.TryGetValue(clave, out var v) ? v : "";
+
+    private SecForm Fila(Section s)
+    {
+        if (!_secs.TryGetValue(s.Id, out var f)) _secs[s.Id] = f = new SecForm { Nombre = s.Nombre, Max = s.MaxMinutos?.ToString() ?? "" };
+        return f;
+    }
+
+    private HorForm Hor(int dia)
+    {
+        if (!_hors.TryGetValue((_lotH, dia), out var h))
+        {
+            var s = State.Schedules.FirstOrDefault(x => x.LotId == _lotH && x.DiaSemana == dia);
+            _hors[(_lotH, dia)] = h = s is null ? new HorForm { Cerrado = true } : new HorForm { Abre = s.Abre[..5], Cierra = s.Cierra[..5] };
+        }
+        return h;
+    }
+
+    private GeoForm Geo(Lot l)
+    {
+        if (!_geos.TryGetValue(l.Id, out var g))
+            _geos[l.Id] = g = new GeoForm { Lat = l.Lat.ToString(CultureInfo.InvariantCulture), Lng = l.Lng.ToString(CultureInfo.InvariantCulture), Radio = l.RadioM.ToString() };
+        return g;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try
+        {
+            if (State.Lots.Count == 0) await State.LoadCatalogAsync();
+            var all = await Api.GetAllSettingsAsync();
+            foreach (var (k, v) in all)
+            {
+                _vals[k] = v.ValueKind switch { JsonValueKind.String => v.GetString() ?? "", JsonValueKind.Number => v.GetRawText(), _ => v.GetRawText() };
+            }
+            _invitado = all.TryGetValue("invitado_puede_reservar", out var inv) && (inv.ValueKind == JsonValueKind.True || inv.ToString() == "true");
+            _mantenimiento = all.TryGetValue("modo_mantenimiento", out var m) && (m.ValueKind == JsonValueKind.True || m.ToString() == "true");
+            _lotH = State.Lots.FirstOrDefault()?.Id ?? Guid.Empty;
+            foreach (var s in State.Sections)
+            {
+                var f = Fila(s);
+                var c = State.CountOf(s.Id);
+                f.Pct = "";
+            }
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        _cargando = false;
+    }
+
+    private static JsonElement Num(string s) => JsonDocument.Parse(int.TryParse(s, out var n) ? n.ToString() : "0").RootElement.Clone();
+    private static JsonElement Str(string s) => JsonSerializer.SerializeToElement(s);
+    private static JsonElement Bool(bool b) => JsonDocument.Parse(b ? "true" : "false").RootElement.Clone();
+
+    private async Task GuardarReglasAsync()
+    {
+        _busy = true;
+        try
+        {
+            var ok = true;
+            foreach (var (clave, _, _) in Reglas)
+            {
+                if (!ok) break;
+                ok = await Run(() => Api.UpdateSettingAsync(clave, Num(Val(clave))));
+            }
+            if (ok) ok = await Run(() => Api.UpdateSettingAsync("invitado_puede_reservar", Bool(_invitado)));
+            if (ok) { await State.RefreshSettingsAsync(); Toasts.Success("Guardamos las reglas."); }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task GuardarTextosAsync()
+    {
+        _busy = true;
+        try
+        {
+            var ok = true;
+            foreach (var k in new[] { "telefono_seguridad", "correo_soporte", "texto_privacidad", "texto_terminos", "app_version_minima" })
+            {
+                if (!ok) break;
+                var v = Texto(k);
+                ok = await Run(() => Api.UpdateSettingAsync(k, Str(v)));
+            }
+            if (ok) ok = await Run(() => Api.UpdateSettingAsync("modo_mantenimiento", Bool(_mantenimiento)));
+            if (ok) { await State.RefreshSettingsAsync(); Toasts.Success("Guardamos los cambios."); }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task GuardarSeccionAsync(Section s)
+    {
+        var f = Fila(s);
+        int? max = int.TryParse(f.Max, out var m) ? m : null;
+        if (await Run(() => Api.UpdateSectionAsync(s.Id, f.Nombre, max)))
+        {
+            if (int.TryParse(f.Pct, out var pct)) await Run(async () => { var n = await Api.SetReservablePctAsync(s.Id, pct); Toasts.Success($"{n} cajones reservables."); });
+            await State.LoadCatalogAsync();
+            Toasts.Success("Guardamos la sección.");
+        }
+    }
+
+    private async Task GuardarHorarioAsync(int dia)
+    {
+        var h = Hor(dia);
+        if (await Run(() => Api.UpdateScheduleAsync(_lotH, dia, h.Cerrado ? null : h.Abre + ":00", h.Cerrado ? null : h.Cierra + ":00")))
+        {
+            await State.LoadCatalogAsync();
+            Toasts.Success("Guardamos el horario.");
+        }
+    }
+
+    private async Task AgregarFestivoAsync()
+    {
+        if (_festFecha is not { } d) { Toasts.Error("Elige una fecha."); return; }
+        if (await Run(() => Api.AddClosedDateAsync(DateOnly.FromDateTime(d), string.IsNullOrWhiteSpace(_festMotivo) ? null : _festMotivo)))
+        {
+            _festFecha = null; _festMotivo = null;
+            await State.LoadCatalogAsync();
+            Toasts.Success("Agregamos el día sin servicio.");
+        }
+    }
+
+    private async Task QuitarFestivoAsync(ClosedDate c)
+    {
+        if (await Run(() => Api.RemoveClosedDateAsync(c.Date))) { await State.LoadCatalogAsync(); Toasts.Success("Quitamos el día sin servicio."); }
+    }
+
+    private async Task GuardarGeoAsync(Lot l)
+    {
+        var g = Geo(l);
+        if (!double.TryParse(g.Lat, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) || !double.TryParse(g.Lng, NumberStyles.Float, CultureInfo.InvariantCulture, out var lng) || !int.TryParse(g.Radio, out var r))
+        {
+            Toasts.Error("Revisa latitud, longitud y radio.");
+            return;
+        }
+        if (await Run(() => Api.UpdateLotGeoAsync(l.Id, lat, lng, r))) { await State.LoadCatalogAsync(); Toasts.Success("Guardamos la ubicación."); }
+    }
+}

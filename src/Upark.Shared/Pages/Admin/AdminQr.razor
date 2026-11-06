@@ -1,0 +1,84 @@
+@page "/admin/qr"
+@layout AdminLayout
+@inherits UparkPage
+@inject UparkJs Js
+
+<PageTitle>Hoja de QR · Administración uPark</PageTitle>
+
+<div class="u-noprint">
+    <h1>Hoja de QR imprimible</h1>
+    <p class="u-sub">Un QR por cajón, 6 por hoja A4. Cada QR contiene un token firmado en el servidor; al rotarlo, el QR anterior deja de funcionar.</p>
+</div>
+
+<div class="u-row u-row--wrap u-noprint" style="align-items:flex-end">
+    <div class="u-field">
+        <label class="u-label" for="sec">Sección</label>
+        <select id="sec" class="u-select" @onchange="OnSeccion">
+            <option value="" selected="@(_sec is null)">Todas las secciones</option>
+            @foreach (var s in State.Sections.OrderBy(x => State.LotById(x.LotId)?.Nombre).ThenBy(x => x.Nombre))
+            {
+                <option value="@s.Id" selected="@(_sec == s.Id)">@(State.LotById(s.LotId)?.Nombre) · @s.Nombre</option>
+            }
+        </select>
+    </div>
+    <Button Block="false" Icon="printer" OnClick="ImprimirAsync" Disabled="@(_items.Count == 0)" data-testid="imprimir">Imprimir @_items.Count QR</Button>
+</div>
+<Banner Kind="adv" Icon="shield">Esta hoja contiene los tokens de acceso de los cajones. Imprímela solo en una impresora de confianza y no la compartas en formato digital.</Banner>
+
+@if (_cargando)
+{
+    <div aria-busy="true"><span class="u-sr">Generando</span><Skeleton Height="240" /></div>
+}
+else
+{
+    @foreach (var pagina in _items.Chunk(6))
+    {
+        <div class="u-qrsheet" data-testid="hoja-qr">
+            @foreach (var q in pagina)
+            {
+                <div class="u-qrcard">
+                    <div class="u-qrcard__code">@q.Codigo</div>
+                    <div class="u-qrcard__meta">@q.LotNombre · @q.SectionNombre</div>
+                    @((MarkupString)Svg(q.Token))
+                    <div class="u-qrcard__meta">Escanea con uPark para confirmar tu llegada</div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<QrSheetItem> _items = new();
+    private Guid? _sec;
+    private bool _cargando = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        if (State.Sections.Count == 0) { try { await State.LoadCatalogAsync(); } catch (UparkException) { } }
+        await CargarAsync();
+    }
+
+    private Task OnSeccion(ChangeEventArgs e)
+    {
+        _sec = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null;
+        return CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        try { _items = (await Api.GetQrSheetAsync(_sec)).ToList(); }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
+        _cargando = false;
+    }
+
+    private static string Svg(string token)
+    {
+        using var gen = new QRCoder.QRCodeGenerator();
+        using var data = gen.CreateQrCode(token, QRCoder.QRCodeGenerator.ECCLevel.M);
+        return new QRCoder.SvgQRCode(data).GetGraphic(new System.Drawing.Size(220, 220), "#000000", "#ffffff", drawQuietZones: true, QRCoder.SvgQRCode.SizingMode.ViewBoxAttribute);
+    }
+
+    private Task ImprimirAsync() => Js.CallVoidAsync("printPage").AsTask();
+}

@@ -1,0 +1,72 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AppState State
+@inject NavigationManager Nav
+
+@* Diseño con sesión: barra superior (≥768 px) o barra inferior (<768 px). *@
+<div class="u-app">
+    <a class="u-skip" href="#contenido">Saltar al contenido</a>
+    <TopNav />
+    <main id="contenido" class="u-main">
+        @if (!State.Config.Configurada)
+        {
+            <StatusScreen Tone="neg" Icon="settings" Title="Falta configurar uPark" Text="La aplicación no tiene la dirección del servidor. Consulta docs/SETUP.md para configurarla." />
+        }
+        else if (!_ready)
+        {
+            <div class="u-stack" aria-busy="true" aria-live="polite">
+                <span class="u-sr">Cargando</span>
+                <Skeleton Height="32" Width="60%" />
+                <Skeleton Height="96" />
+                <Skeleton Height="96" />
+            </div>
+        }
+        else
+        {
+            @if (!State.Online)
+            {
+                <Banner Kind="neutro" Icon="wifi-off" Role="status">Sin conexión. Mostramos los últimos datos guardados; reservar requiere conexión.</Banner>
+            }
+            @Body
+        }
+    </main>
+    <TabBar />
+    <ToastHost />
+</div>
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += OnState;
+        if (!State.Config.Configurada) return;
+        await State.InitializeAsync();
+        if (!State.SignedIn)
+        {
+            Nav.NavigateTo("/login", replace: true);
+            return;
+        }
+        if (State.Status?.Mantenimiento == true) { Nav.NavigateTo("/mantenimiento", replace: true); return; }
+        if (State.NecesitaActualizar()) { Nav.NavigateTo("/actualizar", replace: true); return; }
+        if (State.Profile is null)
+        {
+            try { await State.LoadSessionDataAsync(); }
+            catch (Upark.Core.Rules.OfflineException) { /* sin red: cada pantalla muestra su estado sin conexión */ }
+            catch (Upark.Core.Rules.UparkException ex) when (ex.Codigo == "no_autenticado")
+            {
+                Nav.NavigateTo("/sesion-expirada", replace: true);
+                return;
+            }
+        }
+        _ready = true;
+    }
+
+    private void OnState()
+    {
+        if (!State.SignedIn && _ready) Nav.NavigateTo("/login", replace: true);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => State.Changed -= OnState;
+}

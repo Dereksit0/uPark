@@ -1,0 +1,40 @@
+@page "/cuenta/ayuda"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Ayuda y reportes · uPark</PageTitle>
+
+<PageHead Title="Ayuda y reportes" BackHref="/cuenta" />
+
+<h2>Preguntas frecuentes</h2>
+<div class="u-card u-card--pad0 u-list">
+    <details class="u-list-item" style="display:block"><summary class="u-strong" style="min-height:44px;cursor:pointer">¿Cómo reservo un cajón?</summary><p class="u-muted">Elige estacionamiento y sección, toca un cajón libre y confirma duración y vehículo.</p></details>
+    <details class="u-list-item" style="display:block"><summary class="u-strong" style="min-height:44px;cursor:pointer">¿Qué pasa si llego tarde?</summary><p class="u-muted">Tienes @State.Settings.ToleranciaMin minutos de tolerancia. Después, la reserva expira, el cajón se libera y se registra una falta.</p></details>
+    <details class="u-list-item" style="display:block"><summary class="u-strong" style="min-height:44px;cursor:pointer">¿Por qué mi cajón aparece ocupado?</summary><p class="u-muted">La disponibilidad es según la app, no hay sensores. Si hay un carro en tu cajón, repórtalo y te damos otro.</p></details>
+    <details class="u-list-item" style="display:block"><summary class="u-strong" style="min-height:44px;cursor:pointer">¿Cómo entro como invitado?</summary><p class="u-muted">Crea tu cuenta, elige «Soy invitado» y registra tus placas.</p></details>
+</div>
+
+<h2>Reportar un problema</h2>
+<nav class="u-card u-card--pad0 u-list" aria-label="Reportar un problema">
+    <a class="u-list-item" href="@(State.Vigente is { Estado: ReservaEstados.Pendiente } v ? $"/reserva/{v.Id}/ocupado" : "/estacionamientos")">
+        <Icon Name="alert" /><span class="u-grow">Cajón ocupado, dañado o QR ilegible<br /><span class="u-small u-muted">@(State.Vigente is { Estado: ReservaEstados.Pendiente } ? "Reporta el cajón de tu reserva" : "Abre el plano, toca el cajón y elige «Reportar problema»")</span></span><Icon Name="chevron-right" />
+    </a>
+    @if (!string.IsNullOrWhiteSpace(State.Settings.CorreoSoporte))
+    {
+        <a class="u-list-item" href="mailto:@State.Settings.CorreoSoporte"><Icon Name="mail" /><span class="u-grow">Otro problema con la app<br /><span class="u-small u-muted">@State.Settings.CorreoSoporte</span></span><Icon Name="chevron-right" /></a>
+    }
+    else
+    {
+        <div class="u-list-item"><Icon Name="help" /><span class="u-grow">Otro problema con la app<br /><span class="u-small u-muted">Acércate a la caseta de Seguridad y cuéntales qué pasó.</span></span></div>
+    }
+</nav>
+
+<Banner Kind="neutro" Icon="phone">
+    Para emergencias, acude a la caseta de Seguridad:
+    @if (string.IsNullOrWhiteSpace(State.Settings.TelefonoSeguridad)) { <strong>teléfono por definir</strong> }
+    else { <a href="tel:@State.Settings.TelefonoSeguridad">@State.Settings.TelefonoSeguridad</a> }
+</Banner>
+
+@code {
+    protected override void OnInitialized() => EscucharEstado();
+}

@@ -1,0 +1,29 @@
+@page "/cuenta/reglamento/completo"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Reglamento completo · uPark</PageTitle>
+
+<PageHead Title="Reglamento completo" BackHref="/cuenta/reglamento" />
+<p class="u-sub">Texto del reglamento proporcionado por la universidad.</p>
+<article class="u-card" aria-label="Texto del reglamento">
+    @foreach (var p in Parrafos)
+    {
+        <p style="white-space:pre-line;margin-bottom:10px">@p</p>
+    }
+</article>
+
+@code {
+    private static IReadOnlyList<string>? _cache;
+
+    private static IReadOnlyList<string> Parrafos => _cache ??= Cargar();
+
+    private static IReadOnlyList<string> Cargar()
+    {
+        var asm = typeof(ReglamentoCompleto).Assembly;
+        using var s = asm.GetManifestResourceStream("reglamento.txt");
+        if (s is null) return new[] { "No se encontró el texto del reglamento en esta versión de la aplicación." };
+        using var r = new StreamReader(s);
+        return r.ReadToEnd().Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+}

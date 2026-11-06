@@ -1,0 +1,355 @@
+@page "/estacionamiento/{LotSlug}/{SecId:guid}"
+@layout AppLayout
+@inherits UparkPage
+@inject IRealtimeClient Realtime
+@inject ICacheStore Cache
+@inject ILocationService Location
+
+<PageTitle>@Titulo · uPark</PageTitle>
+
+<span class="u-wide-marker u-hide"></span>
+<PageHead Title="@Titulo" BackHref="/estacionamientos" BackLabel="Volver a estacionamientos">
+    <Actions>
+        @if (State.Online && _vivo)
+        {
+            <span class="u-live" data-testid="en-vivo"><span class="u-live__dot" aria-hidden="true"></span>En vivo</span>
+        }
+        else if (!State.Online)
+        {
+            <span class="u-live u-live--off"><span class="u-live__dot" aria-hidden="true"></span>Sin conexión</span>
+        }
+        else
+        {
+            <span class="u-live u-live--off"><span class="u-live__dot" aria-hidden="true"></span>Actualizando</span>
+        }
+    </Actions>
+</PageHead>
+
+@if (_lot is not null)
+{
+    <nav aria-label="Secciones de @_lot.Nombre">
+        <div class="u-seg u-seg--full">
+            @foreach (var s in State.SectionsOf(_lot.Id))
+            {
+                <a class="u-seg__btn" href="/estacionamiento/@LotSlug/@s.Id" aria-current="@(s.Id == SecId ? "true" : null)">@s.Nombre</a>
+            }
+        </div>
+    </nav>
+}
+
+@if (_cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite" data-testid="cargando-mapa">
+        <span class="u-sr">Cargando el plano</span>
+        <Skeleton Height="44" />
+        <Skeleton Height="360" />
+    </div>
+}
+else if (_error)
+{
+    <StatusScreen Tone="neutro" Icon="@(State.Online ? "alert" : "wifi-off")" Title="@(State.Online ? "Algo salió mal" : "Sin conexión")"
+                  Text="@(State.Online ? "No pudimos cargar el plano. Revisa tu conexión y vuelve a intentar." : "Conéctate a internet para ver este plano.")">
+        <Actions><Button OnClick="CargarAsync" Icon="refresh">Reintentar</Button></Actions>
+    </StatusScreen>
+}
+else if (_cerrado && !_programar)
+{
+    <div class="u-status" data-testid="cerrado">
+        <span class="u-status__icon u-status__icon--neutro"><Icon Name="moon" Size="40" /></span>
+        <h2>Estacionamiento cerrado</h2>
+        <p>@(_abre is { } ab ? $"Abre {MxTime.DiaRelativo(ab, Clock.Now).ToLowerInvariant()} a las {MxTime.Hora(ab)}. " : "")No se pueden hacer reservas fuera del horario.</p>
+        <div class="u-card u-status__body">
+            <dl class="u-kv">
+                @foreach (var (dias, hor) in ScheduleRules.Resumen(State.Schedules, _lot!.Id))
+                {
+                    <dt>@dias</dt><dd>@hor</dd>
+                }
+            </dl>
+        </div>
+        <Banner Kind="neutro" Icon="info">Los vehículos no pueden permanecer fuera de horario.</Banner>
+        <div class="u-status__actions">
+            <Button Href="@($"/estacionamiento/{LotSlug}/{SecId}?programar=1")">Reservar para mañana</Button>
+        </div>
+    </div>
+}
+else
+{
+    @if (_cerrado && _programar)
+    {
+        <Banner Kind="neutro" Icon="moon" Role="status">Está cerrado ahora. Elige un cajón para programar tu reserva en horario de servicio.</Banner>
+    }
+    @if (!State.Online || _desdeCache)
+    {
+        <Banner Kind="neutro" Icon="wifi-off" Role="status" >
+            Sin conexión · datos de hace @(_guardado is { } g ? MxTime.Duracion(Clock.Now - g) : "un rato"). Reconectando…
+        </Banner>
+    }
+
+    @if (Libres == 0 && !_programar)
+    {
+        <div class="u-status" data-testid="sin-lugares">
+            <span class="u-status__icon u-status__icon--neutro"><Icon Name="car" Size="40" /></span>
+            <h2>No hay lugares libres</h2>
+            <p>Todos los cajones de esta sección están ocupados o reservados. Disponibilidad según la app.</p>
+            <div class="u-card u-status__body u-stack-sm">
+                <div class="u-row"><Icon Name="bell" Size="22" /><div class="u-grow"><strong>Avísame cuando haya lugar</strong><br /><span class="u-small u-muted">Te avisamos si se libera un cajón aquí.</span></div></div>
+                <Button Variant="@(_alerta ? "sec" : "primario")" Icon="bell" OnClick="ToggleAlertaAsync" Disabled="@(!State.Online)">@(_alerta ? "Aviso activado (desactivar)" : "Avisarme")</Button>
+            </div>
+            @if (Otras.Any())
+            {
+                <div class="u-status__body u-stack-sm">
+                    <h3>Otras secciones con lugar</h3>
+                    @foreach (var (sec, cnt) in Otras)
+                    {
+                        <a class="u-sec" href="/estacionamiento/@Slug(State.LotById(sec.LotId)?.Nombre ?? LotSlug)/@sec.Id">
+                            <span class="u-grow"><strong>@sec.Nombre</strong><br /><span class="u-small u-muted">@cnt.Libres libres de @cnt.Total</span></span>
+                            <StatusChip Kind="hay_lugar" /><Icon Name="chevron-right" />
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="u-mapsplit">
+            <div class="u-mapcol u-stack">
+                <div class="u-row u-row--between u-row--wrap">
+                    <div class="u-seg">
+                        <button type="button" class="u-seg__btn" aria-pressed="@(!_soloLibres ? "true" : "false")" @onclick="() => _soloLibres = false">Todos</button>
+                        <button type="button" class="u-seg__btn" aria-pressed="@(_soloLibres ? "true" : "false")" @onclick="() => _soloLibres = true" data-testid="solo-libres">Solo libres · @Libres</button>
+                    </div>
+                    <span class="u-small u-muted">Según la app</span>
+                </div>
+                <SlotMap Layout="_layout" SelectedId="_sel?.Id" SoloLibres="_soloLibres" OnSelect="Elegir" />
+                <MapLegend />
+            </div>
+
+            <aside class="u-aside @(_sel is not null ? "u-aside--open" : null)" aria-label="Detalle del cajón" data-testid="detalle-cajon">
+                @if (_sel is { } s)
+                {
+                    <div class="u-row u-row--between">
+                        <div class="u-slotcode">@s.Codigo</div>
+                        <button type="button" class="u-iconbtn u-aside__close" aria-label="Cerrar detalle" @onclick="() => _sel = null"><Icon Name="x" /></button>
+                    </div>
+                    <p class="u-muted u-small">@Titulo · fila @(SlotLayout.Parse(s.Codigo)?.Fila ?? "-")@(s.EsAccesible ? " · accesible" : "")</p>
+                    <div><StatusChip Kind="@(s.EsAccesible && s.Estado == SlotEstados.Libre ? "accesible" : s.Estado)" /></div>
+                    @switch (s.Estado)
+                    {
+                        case SlotEstados.Libre when s.Reservable:
+                            <Button Href="@ReservarHref(s)" Disabled="@(!State.Online)" data-testid="reservar-cajon">@(State.Online ? "Reservar este cajón" : "Reservar (requiere conexión)")</Button>
+                            <Button Variant="sec" Icon="refresh" Href="@AsignarHref" Disabled="@(!State.Online)">Asígname uno</Button>
+                            break;
+                        case SlotEstados.Libre:
+                            <Banner Kind="neutro" Icon="info">Este cajón no se reserva desde la app. Pregunta en caseta.</Banner>
+                            break;
+                        case SlotEstados.Mantenimiento:
+                            <Banner Kind="neutro" Icon="wrench">Este cajón está en mantenimiento.</Banner>
+                            <Button Variant="sec" Icon="refresh" Href="@AsignarHref" Disabled="@(!State.Online)">Asígname uno</Button>
+                            break;
+                        default:
+                            <p class="u-strong">@(s.Hasta is { } h ? $"{(s.Estado == SlotEstados.Reservado ? "Reservado" : "Ocupado")} hasta las {MxTime.Hora(h)} · según la app" : $"{(s.Estado == SlotEstados.Reservado ? "Reservado" : "Ocupado")} · según la app")</p>
+                            <Button Disabled="true">Cajón no disponible</Button>
+                            <Button Variant="sec" Icon="refresh" Href="@AsignarHref" Disabled="@(!State.Online)">Asígname uno</Button>
+                            break;
+                    }
+                    <Button Variant="ghost" OnClick="AbrirReporte" Disabled="@(!State.Online)">Reportar problema</Button>
+                }
+                else
+                {
+                    <p class="u-muted">Toca un cajón del plano para ver su estado y reservarlo.</p>
+                    <Button Variant="sec" Icon="refresh" Href="@AsignarHref" Disabled="@(!State.Online)">Asígname uno</Button>
+                }
+                <p class="u-hint">Disponibilidad según la app.</p>
+            </aside>
+        </div>
+    }
+}
+
+<Sheet @bind-Open="_reporte" Title="Reportar problema">
+    <p class="u-muted">¿Qué pasa con el cajón @_sel?.Codigo?</p>
+    <fieldset class="u-fieldset">
+        <legend class="u-sr">Tipo de problema</legend>
+        @foreach (var (val, txt) in Tipos)
+        {
+            <label class="u-option"><input type="radio" name="rep" checked="@(_tipoRep == val)" @onchange="() => _tipoRep = val" /><span>@txt</span></label>
+        }
+    </fieldset>
+    <p class="u-hint">Usamos tu ubicación solo para comprobar que estás en el estacionamiento. No guardamos tu recorrido.</p>
+    <Button OnClick="EnviarReporteAsync" Loading="_enviando">Enviar reporte</Button>
+    <Button Variant="sec" OnClick="() => _reporte = false">Cancelar</Button>
+</Sheet>
+
+@code {
+    [Parameter] public string LotSlug { get; set; } = "";
+    [Parameter] public Guid SecId { get; set; }
+    [SupplyParameterFromQuery(Name = "programar")] public string? ProgramarQ { get; set; }
+
+    private static readonly (string, string)[] Tipos =
+    {
+        ("ocupado", "Hay otro carro estacionado"),
+        ("danado", "El cajón está dañado"),
+        ("qr_ilegible", "El QR no se lee"),
+        ("otro", "Otro problema"),
+    };
+
+    private List<SlotInfo> _slots = new();
+    private SlotLayoutResult _layout = new(Array.Empty<PositionedSlot>(), 0, 0);
+    private SlotInfo? _sel;
+    private Lot? _lot;
+    private Section? _section;
+    private bool _cargando = true, _error, _soloLibres, _vivo, _desdeCache, _reporte, _enviando, _alerta, _cerrado;
+    private DateTimeOffset? _guardado, _abre;
+    private string _tipoRep = "ocupado";
+    private Timer? _poll;
+    private Guid _cargadoSec;
+
+    private bool _programar => ProgramarQ == "1";
+    private string Titulo => _lot is null || _section is null ? "Mapa" : $"{_lot.Nombre} · {_section.Nombre}";
+    private int Libres => _slots.Count(s => s.Libre);
+    private string AsignarHref => $"/reservar/asignar/{SecId}" + (_programar || _cerrado ? "?modo=programar" : "");
+    private string ReservarHref(SlotInfo s) => $"/reservar/{s.Id}" + (_programar || _cerrado ? "?modo=programar" : "");
+    private static string Slug(string n) => n.ToLowerInvariant().Replace(' ', '-');
+
+    private IEnumerable<(Section, SectionCount)> Otras => State.Sections
+        .Where(s => s.Id != SecId)
+        .Select(s => (s, State.CountOf(s.Id)!))
+        .Where(x => x.Item2 is { Libres: > 0 })
+        .OrderByDescending(x => x.Item2.Libres)
+        .Take(3);
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        Realtime.SlotChanged += OnSlot;
+        Realtime.ConnectionChanged += OnConn;
+        _poll = new Timer(_ => _ = InvokeAsync(RecargarSilencioAsync), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_cargadoSec == SecId) return;
+        _cargadoSec = SecId;
+        _sel = null;
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        _error = false;
+        StateHasChanged();
+        if (State.Lots.Count == 0)
+        {
+            try { await State.LoadCatalogAsync(); } catch (UparkException) { }
+        }
+        _section = State.SectionById(SecId);
+        _lot = _section is null ? State.LotByName(LotSlug.Replace('-', ' ')) : State.LotById(_section.LotId);
+        if (_lot is not null)
+        {
+            var st = State.Abierto(_lot.Id);
+            _cerrado = !st.Abierto;
+            _abre = st.AbreEn;
+        }
+        await TraerSlotsAsync();
+        try { _alerta = State.Online && await Api.HasAlertAsync(SecId); } catch (UparkException) { _alerta = false; }
+        _cargando = false;
+    }
+
+    private async Task TraerSlotsAsync()
+    {
+        var key = "map:" + SecId;
+        try
+        {
+            var lista = await Api.GetSlotMapAsync(SecId);
+            _slots = lista.ToList();
+            _desdeCache = false;
+            _guardado = Clock.Now;
+            await Cache.SetAsync(key, System.Text.Json.JsonSerializer.Serialize(new CachedMap(Clock.Now, _slots), UparkJson.Options));
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var raw = await Cache.GetAsync(key);
+            if (!string.IsNullOrEmpty(raw))
+            {
+                var c = System.Text.Json.JsonSerializer.Deserialize<CachedMap>(raw, UparkJson.Options);
+                if (c is not null) { _slots = c.Slots; _guardado = c.Guardado; _desdeCache = true; }
+            }
+            else _error = true;
+            if (ex is UparkException { Codigo: "no_autenticado" }) Nav.NavigateTo("/sesion-expirada");
+        }
+        _layout = SlotLayout.Calcular(_slots);
+        if (_sel is not null) _sel = _slots.FirstOrDefault(x => x.Id == _sel.Id);
+    }
+
+    private sealed record CachedMap(DateTimeOffset Guardado, List<SlotInfo> Slots);
+
+    private async Task RecargarSilencioAsync()
+    {
+        if (_cargando || _slots.Count == 0 && !State.Online) return;
+        await TraerSlotsAsync();
+        StateHasChanged();
+    }
+
+    private void OnSlot(SlotLiveChange c)
+    {
+        var i = _slots.FindIndex(s => s.Id == c.SlotId);
+        if (i < 0) return;
+        _slots[i] = _slots[i] with { Estado = c.Estado, Hasta = c.Hasta };
+        _layout = SlotLayout.Calcular(_slots);
+        if (_sel?.Id == c.SlotId) _sel = _slots[i];
+        _guardado = Clock.Now;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnConn(bool v)
+    {
+        _vivo = v;
+        // Al reconectar se recarga el plano completo por si se perdió algún cambio.
+        if (v) _ = InvokeAsync(RecargarSilencioAsync);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private Task Elegir(SlotInfo s)
+    {
+        _sel = s;
+        return Task.CompletedTask;
+    }
+
+    private async Task ToggleAlertaAsync()
+    {
+        var nuevo = !_alerta;
+        if (await Run(() => Api.SetAlertAsync(SecId, nuevo)))
+        {
+            _alerta = nuevo;
+            Toasts.Success(nuevo ? "Te avisaremos cuando se libere un cajón." : "Aviso desactivado.");
+        }
+    }
+
+    private void AbrirReporte() => _reporte = true;
+
+    private async Task EnviarReporteAsync()
+    {
+        if (_sel is null) return;
+        _enviando = true;
+        try
+        {
+            var loc = await Location.GetCurrentAsync();
+            var ok = await Run(() => Api.ReportSlotIssueAsync(_sel.Id, _tipoRep, loc.Ok ? loc.Lat : null, loc.Ok ? loc.Lng : null));
+            if (ok)
+            {
+                _reporte = false;
+                Toasts.Success(loc.Ok ? "Gracias. Avisamos a seguridad." : "Gracias. Sin ubicación, el reporte se revisará manualmente.");
+            }
+        }
+        finally { _enviando = false; }
+    }
+
+    public override void Dispose()
+    {
+        Realtime.SlotChanged -= OnSlot;
+        Realtime.ConnectionChanged -= OnConn;
+        _poll?.Dispose();
+        base.Dispose();
+    }
+}

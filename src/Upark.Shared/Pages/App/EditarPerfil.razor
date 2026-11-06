@@ -1,0 +1,41 @@
+@page "/cuenta/perfil"
+@layout AppLayout
+@inherits UparkPage
+
+<PageTitle>Editar perfil · uPark</PageTitle>
+
+<PageHead Title="Editar perfil" BackHref="/cuenta" />
+
+<form class="u-stack" @onsubmit="GuardarAsync" @onsubmit:preventDefault novalidate>
+    <TextField Label="Nombre completo" @bind-Value="_nombre" Icon="user" Placeholder="Nombre y apellidos" Autocomplete="name" AutoCapitalize="words" Error="@_err" MaxLength="120" />
+    <TextField Label="Correo electrónico" Value="@(State.Profile?.Email ?? Auth.Current?.Email)" Icon="mail" Disabled="true" Hint="Es el correo de tu cuenta." />
+    <div class="u-stack-sm">
+        <span class="u-label">Tipo de acceso</span>
+        <div class="u-card u-row"><span class="u-grow">@(State.Profile?.EsInvitado == true ? "Invitado" : "Tarjetón")</span><a href="/acceso">Cambiar tipo de acceso</a></div>
+    </div>
+    <Button Type="submit" Loading="_busy" Disabled="@(!State.Online)">Guardar cambios</Button>
+</form>
+
+@code {
+    private string? _nombre, _err;
+    private bool _busy;
+
+    protected override void OnInitialized() => _nombre = State.Profile?.Nombre;
+
+    private async Task GuardarAsync()
+    {
+        _err = null;
+        if (string.IsNullOrWhiteSpace(_nombre) || _nombre.Trim().Length < 2) { _err = "Escribe tu nombre completo."; return; }
+        _busy = true;
+        try
+        {
+            if (await Run(() => Api.UpdateProfileAsync(_nombre!, State.Profile?.TipoAcceso ?? "tarjeton")))
+            {
+                await State.RefreshProfileAsync();
+                Toasts.Success("Guardamos tus cambios.");
+                Nav.NavigateTo("/cuenta");
+            }
+        }
+        finally { _busy = false; }
+    }
+}

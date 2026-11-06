@@ -1,0 +1,43 @@
+@page "/recuperar"
+@layout AuthLayout
+@inject IAuthService Auth
+@inject FlowState Flow
+@inject NavigationManager Nav
+
+<PageTitle>Recuperar contraseña · uPark</PageTitle>
+
+<PageHead Title="Recupera tu contraseña" BackHref="/login" Subtitle="Escribe tu correo y te enviamos un código para crear una nueva." />
+
+<form class="u-stack" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate>
+    @if (_error is not null)
+    {
+        <Banner Kind="neg" Role="alert">@_error</Banner>
+    }
+    <TextField Label="Correo electrónico" @bind-Value="_email" Type="email" Icon="mail" Placeholder="nombre@correo.com" Autocomplete="email" InputMode="email"
+               Error="@_errEmail" Required="true" />
+    <Banner Kind="info" Icon="info">Si el correo está registrado, recibirás el código en unos minutos.</Banner>
+    <Button Type="submit" Loading="_busy">Enviar código</Button>
+</form>
+
+@code {
+    private string? _email, _errEmail, _error;
+    private bool _busy;
+
+    private async Task SubmitAsync()
+    {
+        _errEmail = _error = null;
+        if (!EmailRules.IsValid(_email)) { _errEmail = "Escribe un correo válido."; return; }
+        _busy = true;
+        try
+        {
+            await Auth.RequestRecoveryAsync(_email!);
+            await Flow.SetRecoveryEmailAsync(EmailRules.Normalize(_email));
+            Nav.NavigateTo("/nueva-contrasena");
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            _error = ErrorCatalog.Desde(ex).Mensaje;
+        }
+        finally { _busy = false; }
+    }
+}
