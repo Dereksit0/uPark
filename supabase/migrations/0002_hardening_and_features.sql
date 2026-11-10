@@ -513,7 +513,7 @@ returns reports language plpgsql security definer set search_path = public as $$
 declare v_rep reports; v_lot lots; v_dist float8;
 begin
   if auth.uid() is null then raise exception 'no_autenticado'; end if;
-  if (select count(*) from reports where user_id = auth.uid() and created_at > now() - interval '1 hour') >= 5 then
+  if (select count(*) from reports where user_id = auth.uid() and created_at > app_now() - interval '1 hour') >= 5 then
     raise exception 'demasiados_reportes';
   end if;
   select * into v_lot from lot_of_slot(p_slot);
@@ -533,7 +533,7 @@ declare
   v_now timestamptz := app_now(); v_cand uuid; v_nuevo_inicio timestamptz;
 begin
   if auth.uid() is null then raise exception 'no_autenticado'; end if;
-  if (select count(*) from reports where user_id = auth.uid() and created_at > now() - interval '1 hour') >= 5 then
+  if (select count(*) from reports where user_id = auth.uid() and created_at > app_now() - interval '1 hour') >= 5 then
     raise exception 'demasiados_reportes';
   end if;
   select * into v_r from reservations where id = p_reservation and user_id = auth.uid() and estado = 'pendiente' for update;

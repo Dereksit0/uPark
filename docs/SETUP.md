@@ -26,6 +26,10 @@ Edge Function de inicio de sesión (bloqueo 15 min tras 5 fallos):
 supabase functions serve auth-login --no-verify-jwt
 ```
 
+> Windows: tras instalar Docker Desktop (por usuario), agrega `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` al PATH.
+> `supabase start -x studio,imgproxy,vector,logflare` arranca solo lo necesario; `supabase functions serve --no-verify-jwt`
+> sirve `auth-login` y `tick`. `finalize-web.py` agrega a la CSP el origen local de Supabase automáticamente.
+
 ## 2. Web
 
 ```bash

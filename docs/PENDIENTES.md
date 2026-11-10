@@ -17,8 +17,22 @@
 ## Técnico
 - Editor de cajones y plano en Administración (hoy: SQL o seed; `pos_x/pos_y` ya soportados).
 - Notificaciones push / locales nativas (hoy: avisos dentro de la app + Realtime).
-- E2E y Realtime probados contra Supabase real: escritos para CI; no se ejecutaron en el entorno de desarrollo (sin Docker).
 - La app MAUI se compiló (Android/Windows) pero no se ejecutó en un dispositivo.
 - Los límites de tasa por IP dependen de GoTrue/Vercel; no hay límite propio de reservas fallidas (ver DECISIONES).
 - Mover `AngleSharp` (dependencia de bUnit 1.40, solo pruebas) a una versión sin aviso al migrar a bUnit 2.
 - Reservas programadas más allá de hoy/mañana, historial paginado, búsqueda en Reservas de administración por texto.
+
+## Hallazgos de la verificación contra Supabase local real (Postgres 17.6.1.106)
+- **Verificado:** migraciones 0001-0005, `pg_cron` (3 trabajos), publicación Realtime, 215 verificaciones SQL, Edge Function
+  `auth-login` (bloqueo al 5.º fallo, también con la contraseña correcta), `tick` (401 sin secreto) y 13 pruebas E2E
+  (registro con código por correo, reservar, llegada manual y por QR con cámara falsa, expiración con falta, sin conexión,
+  Realtime admin -> mapa de usuario, accesibilidad con axe) en 3 corridas seguidas.
+- **RIESGO A REVISAR ANTES DE PUBLICAR:** en la imagen local `supabase/postgres:17.6.1.106`, cualquier llamada a una función
+  **sin permiso EXECUTE** (incluso `pg_read_file`) termina el servidor con una violación de segmento (señal 11), no con
+  «permission denied». Con PostgREST, `POST /rest/v1/rpc/job_tick` con la clave anónima podría provocar lo mismo.
+  No es código de uPark (se reproduce con una función nativa). Pasos: (1) probar en un proyecto Supabase de pruebas hospedado;
+  (2) actualizar el Supabase CLI/imagen y repetir; (3) si persiste, reportarlo a Supabase y, como mitigación, conceder
+  EXECUTE a `anon`/`authenticated` en las RPC públicas (todas validan la sesión por dentro) y mover las funciones internas a un
+  esquema no expuesto. Las pruebas SQL verifican permisos de funciones con `has_function_privilege` para no provocar el fallo.
+- Windows: Docker Desktop (instalación por usuario) deja `docker.exe` en `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin`;
+  agrégalo al PATH de la terminal si `docker` no se reconoce.

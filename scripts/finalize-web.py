@@ -51,9 +51,14 @@ for h in cfg.get("headers", []):
         if kv["key"] == "Content-Security-Policy":
             v = re.sub(r" 'sha256-[A-Za-z0-9+/=]+'", "", kv["value"])
             kv["value"] = v.replace("script-src 'self'", f"script-src 'self' 'sha256-{digest}'", 1)
-            if a.url.startswith("https://"):
-                host = re.sub(r"^https://", "", a.url).split("/")[0]
-                if host not in kv["value"] and not host.endswith(".supabase.co"):
-                    kv["value"] = kv["value"].replace("connect-src 'self'", f"connect-src 'self' https://{host} wss://{host}", 1)
+            if a.url:
+                # Autoriza SOLO el origen configurado de Supabase (https propio o http local de desarrollo) en connect-src.
+                m = re.match(r"^(https?)://([^/]+)", a.url)
+                if m:
+                    esquema, host = m.group(1), m.group(2)
+                    ws = "wss" if esquema == "https" else "ws"
+                    if not (esquema == "https" and host.endswith(".supabase.co")):
+                        kv["value"] = kv["value"].replace(
+                            "connect-src 'self'", f"connect-src 'self' {esquema}://{host} {ws}://{host}", 1)
 (root / "vercel.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 print(f"Listo: importmap sha256-{digest}")

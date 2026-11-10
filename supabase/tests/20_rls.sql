@@ -34,8 +34,8 @@ begin
   perform t.expect('anon no lee lots', 'select count(*) from lots', 'permission denied for table lots');
   perform t.expect('anon no lee slot_map', 'select count(*) from slot_map', 'permission denied for view slot_map');
   perform t.expect('anon no lee section_counts', 'select count(*) from section_counts', 'permission denied for view section_counts');
-  perform t.expect('anon no reserva', format('select create_reservation(%L,%L,null,60)', current_setting('t.s1')::uuid, gen_random_uuid()), 'permission denied for function create_reservation');
-  perform t.expect('anon no ejecuta trabajos', 'select job_tick()', 'permission denied for function job_tick');
+  perform t.check('anon no puede ejecutar create_reservation', not has_function_privilege('anon', 'create_reservation(uuid,uuid,timestamptz,int)', 'execute'));
+  perform t.check('anon no ejecuta trabajos', not has_function_privilege('anon', 'job_tick()', 'execute'));
   perform t.check('anon sí ve el estado de la plataforma', get_app_status() ? 'mantenimiento');
   perform t.back();
 end $$;
@@ -66,7 +66,7 @@ begin
   perform t.expect('u1 no lee slots (qr_secret)', 'select qr_secret from slots', 'permission denied for table slots');
   perform t.check('la vista slot_map no expone secretos', not exists (
     select 1 from information_schema.columns where table_name in ('slot_map','slots_public','section_counts') and column_name in ('qr_secret','qr_version')));
-  perform t.expect('u1 no genera tokens QR', format('select slot_qr_token(%L)', current_setting('t.s1')::uuid), 'permission denied for function slot_qr_token');
+  perform t.check('u1 no genera tokens QR', not has_function_privilege('authenticated', 'slot_qr_token(uuid)', 'execute'));
   perform t.expect('u1 no pide tokens como admin', format('select admin_slot_qr_token(%L)', current_setting('t.s1')::uuid), 'solo_admin');
   perform t.expect('u1 no imprime la hoja de QR', 'select * from admin_qr_sheet()', 'solo_admin');
   perform t.expect('u1 no rota QR', format('select admin_rotate_qr(%L)', current_setting('t.s1')::uuid), 'solo_admin');
@@ -85,11 +85,11 @@ begin
   perform t.expect('no se crean avisos', format('insert into notifications (user_id, tipo, titulo) values (%L, ''x'', ''x'')', u2), 'permission denied for table notifications');
   perform t.expect('no se crean faltas', format('insert into strikes (user_id, motivo, vence_en) values (%L, ''x'', now())', u1), 'permission denied for table strikes');
   perform t.expect('no se escribe en la bitácora', 'insert into audit_log (accion, entidad) values (''x'', ''x'')', 'permission denied for table audit_log');
-  perform t.expect('no se invoca log_event', format('select log_event(%L, ''x'')', current_setting('t.r2')::uuid), 'permission denied for function log_event');
-  perform t.expect('no se invocan trabajos', 'select job_expire_reservations()', 'permission denied for function job_expire_reservations');
-  perform t.expect('no se invoca refresh_slot_live', 'select refresh_slot_live()', 'permission denied for function refresh_slot_live');
-  perform t.expect('no se anonimiza a mano', 'select job_anonymize_old()', 'permission denied for function job_anonymize_old');
-  perform t.expect('no se usa el control del inicio de sesión', 'select auth_attempt_ok(''x'')', 'permission denied for function auth_attempt_ok');
+  perform t.check('no se invoca log_event', not has_function_privilege('authenticated', 'log_event(uuid,text,jsonb)', 'execute'));
+  perform t.check('no se invocan trabajos', not has_function_privilege('authenticated', 'job_expire_reservations()', 'execute'));
+  perform t.check('no se invoca refresh_slot_live', not has_function_privilege('authenticated', 'refresh_slot_live(uuid)', 'execute'));
+  perform t.check('no se anonimiza a mano', not has_function_privilege('authenticated', 'job_anonymize_old()', 'execute'));
+  perform t.check('no se usa el control del inicio de sesión', not has_function_privilege('authenticated', 'auth_attempt_ok(text)', 'execute') and has_function_privilege('service_role', 'auth_attempt_ok(text)', 'execute'));
   -- perfil: solo columnas permitidas
   update profiles set nombre = 'Nombre Nuevo' where id = u1;
   perform t.check('u1 edita su nombre', (select nombre from profiles where id = u1) = 'Nombre Nuevo');

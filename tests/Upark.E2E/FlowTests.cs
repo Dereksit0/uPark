@@ -12,7 +12,7 @@ public class FlowTests : E2EBase
         var ctx = await NuevoContextoAsync();
         var page = await ctx.NewPageAsync();
         await page.GotoAsync(Env.App + "/login");
-        await page.GetByLabel("Correo electrónico").FillAsync("nadie@correo.test");
+        await page.GetByLabel("Correo electrónico").FillAsync(Backend.NuevoCorreo("nadie"));   // correo nuevo: el bloqueo de 5 fallos es real y por correo
         await page.GetByLabel("Contraseña").First.FillAsync("Mala1234");
         await page.GetByRole(AriaRole.Button, new() { Name = "Iniciar sesión" }).ClickAsync();
         await Expect(page.GetByText("Correo o contraseña incorrectos.").First).ToBeVisibleAsync();
@@ -65,7 +65,8 @@ public class FlowTests : E2EBase
         await page.GetByRole(AriaRole.Button, new() { Name = "Confirmar llegada" }).ClickAsync();
         await Expect(page.GetByTestId("llegada-ok")).ToBeVisibleAsync();
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Ver mi reserva" }).ClickAsync();
+        try { await page.GetByRole(AriaRole.Link, new() { Name = "Ver mi reserva" }).ClickAsync(new() { Timeout = 15000 }); }
+        catch { await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), "upark-reservar-fallo.png"), FullPage = true }); throw; }
         await page.GetByTestId("ya-me-fui").ClickAsync();
         await page.GetByTestId("si-me-fui").ClickAsync();
         await Expect(page.GetByTestId("salida-ok")).ToBeVisibleAsync();
@@ -149,6 +150,8 @@ public class FlowTests : E2EBase
         var pageA = await ctxA.NewPageAsync();
         await LoginAsync(pageA, a);
         await pageA.GotoAsync(Env.App + "/admin/mapa");
+        await pageA.GetByRole(AriaRole.Button, new() { Name = "UMAD · Sección 1" }).ClickAsync();   // el panel abre en otra sección
+        await Expect(pageA.Locator("g[data-slot='A-05'][data-estado='libre']")).ToBeVisibleAsync();
         await pageA.Locator("g[data-slot='A-05']").ClickAsync();
         await pageA.GetByTestId("marcar-ocupado").ClickAsync();
 

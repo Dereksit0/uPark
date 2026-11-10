@@ -129,6 +129,7 @@ else if (_vista == Vista.Hecho)
 
     private void AlFallarCamara(CameraStatus st)
     {
+        if (_vista != Vista.Escaneando) return;   // respuesta tardía de la cámara: ya hay otra pantalla
         _camara = st;
         _vista = Vista.SinCamara;
         StateHasChanged();

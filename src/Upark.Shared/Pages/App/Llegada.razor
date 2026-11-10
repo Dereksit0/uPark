@@ -177,8 +177,17 @@ else if (_vista == Vista.Expirada)
             if (st != CameraStatus.Disponible)
             {
                 _escaneando = false;
-                _vista = Vista.PermisoCamara;
-                StateHasChanged();
+                // La respuesta de la cámara puede llegar tarde: solo se muestra el aviso si la persona sigue en el escáner.
+                if (_vista == Vista.Scan)
+                {
+                    _vista = Vista.PermisoCamara;
+                    StateHasChanged();
+                }
+            }
+            else if (_vista != Vista.Scan)
+            {
+                _escaneando = false;
+                await Scanner.StopAsync();   // la persona ya cambió de pantalla mientras abría la cámara
             }
         }
         else if (_vista != Vista.Scan && _escaneando)

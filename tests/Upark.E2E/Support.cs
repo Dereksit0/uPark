@@ -59,6 +59,17 @@ public sealed class Backend
         return JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement.Clone();
     }
 
+    public static async Task PatchAsync(string path, object body) => (await Http.SendAsync(Req(HttpMethod.Patch, "/rest/v1/" + path, body))).EnsureSuccessStatusCode();
+
+    private static readonly Lazy<Task> LimpiezaInicial = new(async () =>
+    {
+        // Una sola vez por corrida: libera lo que dejó la corrida anterior (la base local es de pruebas).
+        await PatchAsync("reservations?estado=in.(pendiente,activa,excedida)", new { estado = "cancelada" });
+        await PatchAsync("slots?estado_manual=not.is.null", new { estado_manual = (string?)null });
+    });
+
+    public static Task LimpiarUnaVezAsync() => LimpiezaInicial.Value;
+
     public static async Task PostAsync(string path, object body) => (await Http.SendAsync(Req(HttpMethod.Post, "/rest/v1/" + path, body))).EnsureSuccessStatusCode();
 
     public static async Task<Guid> SlotIdAsync(string lot, string seccion, string codigo)
@@ -99,6 +110,8 @@ public abstract class E2EBase : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        await Backend.LimpiarUnaVezAsync();
+        Assertions.SetDefaultExpectTimeout(25000);   // la app WASM tarda en arrancar cuando hay varias pruebas en paralelo
         Pw = await Playwright.CreateAsync();
         Browser = await Pw.Chromium.LaunchAsync(new() { Headless = true });
     }
@@ -122,7 +135,9 @@ public abstract class E2EBase : IAsyncLifetime
     }
 
     /// <summary>Contexto móvil con GPS en 0,0 (el seed deja las coordenadas de los estacionamientos en 0,0).</summary>
-    protected Task<IBrowserContext> NuevoContextoAsync(bool movil = true) => Browser.NewContextAsync(new()
+    protected async Task<IBrowserContext> NuevoContextoAsync(bool movil = true)
+    {
+        var ctx = await Browser.NewContextAsync(new()
     {
         ViewportSize = movil ? new() { Width = 390, Height = 844 } : new() { Width = 1280, Height = 800 },
         Locale = "es-MX",
@@ -130,6 +145,9 @@ public abstract class E2EBase : IAsyncLifetime
         Geolocation = new() { Latitude = 0, Longitude = 0, Accuracy = 5 },
         Permissions = new[] { "geolocation" },
     });
+        ctx.SetDefaultTimeout(30000);
+        return ctx;
+    }
 
     protected static async Task LoginAsync(IPage page, string email)
     {
@@ -142,7 +160,8 @@ public abstract class E2EBase : IAsyncLifetime
 
     protected static async Task<string> AxeAsync(IPage page)
     {
-        await page.AddScriptTagAsync(new() { Content = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "axe.min.js")) });
+        // Se evalúa por el protocolo del navegador: la CSP estricta de la app bloquea scripts en línea (y así debe ser).
+        await page.EvaluateAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "axe.min.js")));
         return await page.EvaluateAsync<string>(
             "async () => { const r = await axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21aa','best-practice'] }); return JSON.stringify(r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ': ' + v.nodes[0].html.slice(0, 100))); }");
     }
