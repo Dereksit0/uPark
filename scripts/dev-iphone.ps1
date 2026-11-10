@@ -26,4 +26,4 @@ Write-Host 'En el iPhone (misma Wi-Fi):'
 Write-Host "  1) Safari: https://${ip}:$Puerto/dev-ca.crt  -> Permitir -> Ajustes > Perfil descargado > Instalar"
 Write-Host '  2) Ajustes > General > Información > Ajustes de confianza de certificados > activa "uPark Dev CA"'
 Write-Host "  3) Safari: https://${ip}:$Puerto  (si Windows pregunta por el firewall, permite redes privadas)"
-dotnet run --project tools/Upark.DevHost -c Release -- --web publish/web/wwwroot --supabase $kv['API_URL'] --port $Puerto
+dotnet run --project tools/Upark.DevHost -c Release -- --web (Join-Path (Get-Location) 'publish/web/wwwroot') --supabase $kv['API_URL'] --port $Puerto
