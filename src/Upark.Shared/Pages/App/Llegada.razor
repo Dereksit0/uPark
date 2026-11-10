@@ -145,6 +145,7 @@ else if (_vista == Vista.Expirada)
     protected override async Task OnInitializedAsync()
     {
         EscucharEstado();
+        Nav.LocationChanged += AlCambiarRuta;
         try { _r = await Api.GetReservationAsync(Id); }
         catch (Exception ex) when (ex is UparkException or HttpRequestException) { Manejar(ErrorCatalog.Desde(ex)); }
         if (_r is null || _r.Estado != ReservaEstados.Pendiente)
@@ -152,8 +153,19 @@ else if (_vista == Vista.Expirada)
             Nav.NavigateTo($"/reserva/{Id}", replace: true);
             return;
         }
-        if (Nav.Uri.Contains("/llegada/manual", StringComparison.OrdinalIgnoreCase)) { _vista = Vista.Manual; return; }
-        _vista = Vista.Scan;
+        _vista = EsRutaManual ? Vista.Manual : Vista.Scan;
+    }
+
+    private bool EsRutaManual => Nav.Uri.Contains("/llegada/manual", StringComparison.OrdinalIgnoreCase);
+
+    // Las dos rutas usan el mismo componente y Blazor no vuelve a establecer sus parámetros al pasar de una a otra:
+    // se escucha el cambio de ubicación para alternar entre escáner y escritura manual.
+    private void AlCambiarRuta(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (_vista is Vista.Cargando or Vista.Ok) return;
+        if (EsRutaManual && _vista != Vista.Manual) _vista = Vista.Manual;
+        else if (!EsRutaManual && _vista == Vista.Manual) { _vista = Vista.Scan; _escaneando = false; }
+        _ = InvokeAsync(StateHasChanged);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -305,6 +317,7 @@ else if (_vista == Vista.Expirada)
 
     public override void Dispose()
     {
+        Nav.LocationChanged -= AlCambiarRuta;
         _ = Scanner.StopAsync();
         base.Dispose();
     }

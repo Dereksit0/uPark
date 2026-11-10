@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRealtimeClient, RealtimeClient>();
         services.AddScoped<AppState>();
         services.AddScoped<ToastService>();
+        services.AddScoped<FlowState>();
         return services;
     }
 

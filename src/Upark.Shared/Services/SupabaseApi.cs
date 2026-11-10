@@ -98,7 +98,7 @@ public sealed class SupabaseApi : IUparkApi
         => await DetailAfter(await _h.RpcAsync<JsonElement>("assign_slot", new { p_section = sectionId, p_vehicle = vehicleId, p_inicio = inicio, p_minutos = minutos }));
 
     public async Task<IReadOnlyList<SuggestedSlot>> SuggestSlotsAsync(Guid slotId, DateTimeOffset? inicio, int minutos)
-        => await _h.RpcAsync<List<SuggestedSlot>>("suggest_slots", new { p_slot = slotId, p_inicio = inicio, p_minutos = minutos });
+        => await _h.RpcAsync<List<SuggestedSlot>>("suggest_slots", new { p_slot = slotId, p_inicio = inicio, p_minutos = minutos }) ?? new();
 
     public async Task<ReservationDetail?> GetReservationAsync(Guid id)
         => (await _h.GetAsync<List<ReservationDetail>>($"reservations_detail?select=*&id=eq.{id}")).FirstOrDefault();
@@ -215,5 +215,5 @@ public sealed class SupabaseApi : IUparkApi
             : _h.PostAsync("schedules?on_conflict=lot_id,dia_semana", new { lot_id = lotId, dia_semana = dia, abre, cierra }, "resolution=merge-duplicates");
 
     public async Task<IReadOnlyList<QrSheetItem>> GetQrSheetAsync(Guid? sectionId)
-        => await _h.RpcAsync<List<QrSheetItem>>("admin_qr_sheet", new { p_section = sectionId });
+        => await _h.RpcAsync<List<QrSheetItem>>("admin_qr_sheet", new { p_section = sectionId }) ?? new();
 }
