@@ -27,11 +27,5 @@
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 
-  <!-- Restos de la plantilla de dotnet new (se pueden borrar del disco; aquí se excluyen de la compilación) -->
-  <ItemGroup>
-    <RazorComponent Remove="App.razor;Layout\**;Pages\**" />
-    <Content Remove="wwwroot\lib\**;wwwroot\css\app.css;wwwroot\sample-data\**" />
-    <None Remove="wwwroot\lib\**;wwwroot\css\app.css;wwwroot\sample-data\**" />
-  </ItemGroup>
 
 </Project>

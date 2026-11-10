@@ -44,16 +44,5 @@
         <ProjectReference Include="..\Upark.Shared\Upark.Shared.csproj" />
     </ItemGroup>
 
-    <!-- Restos de la plantilla (Components\, íconos de ejemplo): se excluyen; se pueden borrar del disco. -->
-    <ItemGroup>
-        <RazorComponent Remove="Components\**" />
-        <Compile Remove="Components\**" />
-        <Content Remove="wwwroot\lib\**;wwwroot\app.css" />
-        <None Remove="wwwroot\lib\**;wwwroot\app.css" />
-        <MauiImage Remove="Resources\Images\**" />
-        <MauiFont Remove="Resources\Fonts\**" />
-        <MauiIcon Remove="Resources\AppIcon\appicon.svg;Resources\AppIcon\appiconfg.svg" />
-        <MauiSplashScreen Remove="Resources\Splash\splash.svg" />
-    </ItemGroup>
 
 </Project>

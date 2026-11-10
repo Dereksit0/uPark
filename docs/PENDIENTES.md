@@ -21,6 +21,4 @@
 - La app MAUI se compiló (Android/Windows) pero no se ejecutó en un dispositivo.
 - Los límites de tasa por IP dependen de GoTrue/Vercel; no hay límite propio de reservas fallidas (ver DECISIONES).
 - Mover `AngleSharp` (dependencia de bUnit 1.40, solo pruebas) a una versión sin aviso al migrar a bUnit 2.
-- Limpiar archivos de plantilla que quedan en disco: `src/Upark.Web/{Layout,Pages,App.razor,wwwroot/lib,wwwroot/css/app.css,wwwroot/sample-data}`
-  y `src/Upark.App/{Components,wwwroot/lib,Resources/Images,Resources/Fonts,Resources/AppIcon/*.svg,Resources/Splash/*.svg}` (excluidos de la compilación).
 - Reservas programadas más allá de hoy/mañana, historial paginado, búsqueda en Reservas de administración por texto.
