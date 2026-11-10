@@ -1,4 +1,34 @@
-# Probar uPark y el escáner de QR en un teléfono (local)
+# Probar uPark en un iPhone (local)
+
+Safari solo da **cámara y GPS en HTTPS con certificado de confianza**, y el iPhone no puede reenviar puertos por USB
+como Android. Por eso el repo trae `tools/Upark.DevHost`: un servidor de **desarrollo** que sirve la web por HTTPS en tu red
+y le pasa `/auth`, `/rest`, `/realtime` y `/functions` a Supabase local por el **mismo origen** (sin contenido mixto).
+
+## Pasos
+1. PC e iPhone en la **misma red Wi-Fi**. Supabase local arriba (`supabase start`; Docker Desktop abierto).
+2. En la PC: `powershell -ExecutionPolicy Bypass -File scripts/dev-iphone.ps1`
+   (publica la web, calcula tu IP local y arranca el servidor en `https://<tu-ip>:5443`).
+   Si Windows pregunta por el firewall, permite **redes privadas**.
+3. En el iPhone, en Safari abre `https://<tu-ip>:5443/dev-ca.crt` y toca **Permitir**.
+4. Ajustes > **Perfil descargado** > Instalar. Luego Ajustes > General > Información >
+   **Ajustes de confianza de certificados** > activa «uPark Dev CA».
+5. En Safari abre `https://<tu-ip>:5443`. Crea una cuenta (el código llega a Mailpit: `http://127.0.0.1:54324` en la PC).
+6. Instálala: Compartir > **Agregar a pantalla de inicio**. Ábrela desde el ícono (así funcionan los avisos del sistema, iOS 16.4+).
+
+El certificado es solo para desarrollo: quítalo al terminar (Ajustes > General > VPN y administración de dispositivos).
+
+## Qué esperar en iPhone
+- **Escáner:** Safari no tiene `BarcodeDetector`; se usa `jsQR` (más lento que en Android, pero funciona). Linterna y
+  vibración **no existen** en Safari: el botón de linterna no aparece y no vibra.
+- **Pantalla encendida** mientras escaneas: iOS 16.4 o superior.
+- **GPS:** la primera vez Safari pregunta; elige «Permitir» y deja activa la ubicación precisa.
+- **Avisos del sistema:** solo con la app instalada (paso 6).
+- Para probar «llegada» necesitas coordenadas del estacionamiento cerca de ti: en Administración > Configuración captura tu
+  ubicación actual y un radio de hasta 1000 m.
+
+---
+
+# Probar con Android (local)
 
 La cámara y el GPS del navegador **solo funcionan en un origen seguro**: `https://` o `http://localhost`.
 Por eso no sirve abrir `http://192.168.x.x:5000` desde el teléfono. Dos formas de probar:

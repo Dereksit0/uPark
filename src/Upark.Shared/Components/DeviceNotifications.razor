@@ -12,7 +12,7 @@
             <p class="u-muted u-small">Los bloqueaste en el navegador. Permítelos en los ajustes del sitio para recibirlos.</p>
             break;
         case "unsupported":
-            <p class="u-muted u-small">Este dispositivo no permite avisos del sistema. Los verás dentro de uPark.</p>
+            <p class="u-muted u-small">@(_ios ? "En iPhone los avisos del sistema solo funcionan con uPark instalada: en Safari toca Compartir > Agregar a pantalla de inicio y ábrela desde ahí (requiere iOS 16.4 o superior)." : "Este dispositivo no permite avisos del sistema. Los verás dentro de uPark.")</p>
             break;
         default:
             <p class="u-muted u-small">Recibe «tu llegada está por vencer» y «hay un lugar disponible» sin tener la app abierta.</p>
@@ -23,11 +23,18 @@
 
 @code {
     private string _estado = "default";
+    private bool _ios;
+    private sealed record Info(bool CanPrompt, bool Ios, bool Standalone);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        try { _estado = await Js.CallAsync<string>("notificationState"); StateHasChanged(); }
+        try
+        {
+            _estado = await Js.CallAsync<string>("notificationState");
+            _ios = (await Js.CallAsync<Info?>("installInfo"))?.Ios ?? false;
+            StateHasChanged();
+        }
         catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
     }
 
