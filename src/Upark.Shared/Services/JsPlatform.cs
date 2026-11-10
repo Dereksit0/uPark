@@ -159,6 +159,24 @@ public sealed class JsQrScanner : IQrScanner
         _ref = null;
     }
 
+    public async Task<bool> TorchAvailableAsync()
+    {
+        try { return await _js.CallAsync<bool>("torchSupported"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { return false; }
+    }
+
+    public async Task<bool> SetTorchAsync(bool encendida)
+    {
+        try { return await _js.CallAsync<bool>("setTorch", encendida); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { return false; }
+    }
+
+    public async Task VibrateAsync(int ms = 60)
+    {
+        try { await _js.CallVoidAsync("vibrate", ms); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+    }
+
     [JSInvokable]
     public async Task OnCode(string text)
     {

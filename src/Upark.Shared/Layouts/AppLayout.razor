@@ -2,6 +2,8 @@
 @implements IDisposable
 @inject AppState State
 @inject NavigationManager Nav
+@inject UparkJs Js
+@inject ToastService Toasts
 
 @* Diseño con sesión: barra superior (≥768 px) o barra inferior (<768 px). *@
 <div class="u-app">
@@ -40,6 +42,7 @@
     protected override async Task OnInitializedAsync()
     {
         State.Changed += OnState;
+        State.NotificationArrived += OnAviso;
         if (!State.Config.Configurada) return;
         await State.InitializeAsync();
         if (!State.SignedIn)
@@ -62,11 +65,26 @@
         _ready = true;
     }
 
+    // Aviso nuevo en vivo: con la app visible se muestra un toast; en segundo plano, una notificación del sistema.
+    private async void OnAviso(NotificationItem n)
+    {
+        try
+        {
+            if (await Js.CallAsync<bool>("pageHidden")) await Js.CallAsync<bool>("notify", n.Titulo, n.Cuerpo ?? "", "/avisos");
+            else Toasts.Show(n.Titulo + (string.IsNullOrEmpty(n.Cuerpo) ? "" : ". " + n.Cuerpo));
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+    }
+
     private void OnState()
     {
         if (!State.SignedIn && _ready) Nav.NavigateTo("/login", replace: true);
         _ = InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose() => State.Changed -= OnState;
+    public void Dispose()
+    {
+        State.Changed -= OnState;
+        State.NotificationArrived -= OnAviso;
+    }
 }

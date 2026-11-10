@@ -9,3 +9,6 @@ document.addEventListener('click', function (e) {
     if (ui) ui.style.display = 'none';
   }
 });
+
+// Guarda el evento de instalación para ofrecer «Instalar uPark» desde la app.
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__installPrompt = e; });

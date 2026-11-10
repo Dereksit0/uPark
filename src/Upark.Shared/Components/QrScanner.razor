@@ -1,0 +1,70 @@
+@implements IAsyncDisposable
+@inject IQrScanner Scanner
+
+@* Visor de cámara para leer QR: marco guía, linterna, vibración al leer y estados de permiso. *@
+<div class="u-scan" data-testid="visor-qr">
+    <video id="@_videoId" playsinline muted aria-label="Vista de la cámara para leer el QR"></video>
+    <div class="u-scan__frame" aria-hidden="true"></div>
+    @if (_linterna)
+    {
+        <button type="button" class="u-iconbtn u-scan__torch" aria-pressed="@(_encendida ? "true" : "false")" aria-label="@(_encendida ? "Apagar linterna" : "Encender linterna")" @onclick="AlternarLinternaAsync" data-testid="linterna">
+            <Icon Name="@(_encendida ? "zap-off" : "zap")" Size="22" />
+        </button>
+    }
+</div>
+<p class="u-hint u-center" aria-live="polite">@Pista</p>
+
+@code {
+    private static int _seq;
+    private readonly string _videoId = "qr-video-" + Interlocked.Increment(ref _seq);
+    private bool _iniciado, _linterna, _encendida, _disposed;
+
+    /// <summary>Mientras sea true la cámara está abierta; al pasar a false se apaga.</summary>
+    [Parameter] public bool Activo { get; set; } = true;
+    [Parameter] public string Pista { get; set; } = "Apunta al QR pegado en el cajón. Si hay poca luz, enciende la linterna.";
+    [Parameter] public EventCallback<string> OnCodigo { get; set; }
+    /// <summary>Se llama cuando la cámara no está disponible o fue denegada.</summary>
+    [Parameter] public EventCallback<CameraStatus> OnSinCamara { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        if (Activo && !_iniciado)
+        {
+            _iniciado = true;
+            var st = await Scanner.StartAsync(_videoId, AlLeerAsync);
+            if (st != CameraStatus.Disponible)
+            {
+                _iniciado = false;
+                await OnSinCamara.InvokeAsync(st);
+                return;
+            }
+            _linterna = await Scanner.TorchAvailableAsync();
+            StateHasChanged();
+        }
+        else if (!Activo && _iniciado)
+        {
+            _iniciado = false;
+            _linterna = _encendida = false;
+            await Scanner.StopAsync();
+        }
+    }
+
+    private async Task AlLeerAsync(string texto)
+    {
+        await Scanner.VibrateAsync(60);
+        await InvokeAsync(() => OnCodigo.InvokeAsync(texto));
+    }
+
+    private async Task AlternarLinternaAsync()
+    {
+        var nueva = !_encendida;
+        if (await Scanner.SetTorchAsync(nueva)) _encendida = nueva;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try { await Scanner.StopAsync(); } catch (Exception) { }
+    }
+}

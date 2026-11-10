@@ -354,7 +354,7 @@ public class ComponentTests : UparkTestBase
         State.SetUnread(3);
         Nav.NavigateTo("/reservas");
         var c = RenderComponent<TabBar>();
-        Assert.Equal(4, c.FindAll("a.u-tab").Count);
+        Assert.Equal(5, c.FindAll("a.u-tab").Count);
         Assert.Equal("Reservas", c.Find("a[aria-current=page]").TextContent.Trim().Split('\n')[0].Trim());
         Assert.Contains("3 sin leer", c.Markup);
         Assert.All(c.FindAll("a.u-tab"), a => Assert.NotEmpty(a.QuerySelectorAll("svg")));

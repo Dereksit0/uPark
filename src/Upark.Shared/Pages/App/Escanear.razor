@@ -1,0 +1,258 @@
+@page "/escanear"
+@layout AppLayout
+@inherits UparkPage
+@inject ILocationService Location
+
+<PageTitle>Escanear QR · uPark</PageTitle>
+
+@if (_vista == Vista.Escaneando)
+{
+    <h1>Escanear QR</h1>
+    <p class="u-sub">Lee el QR de un cajón para confirmar tu llegada o reservarlo.</p>
+    <QrScanner Activo="true" OnCodigo="AlLeerAsync" OnSinCamara="AlFallarCamara" />
+    @if (_mensaje is not null)
+    {
+        <Banner Kind="neg" Role="alert">@_mensaje</Banner>
+    }
+    @if (State.Vigente is { Estado: ReservaEstados.Pendiente } pend)
+    {
+        <Button Variant="sec" Href="@($"/reserva/{pend.Id}/llegada/manual")">Escribir el número del cajón</Button>
+    }
+}
+else if (_vista == Vista.SinCamara)
+{
+    <div class="u-status" data-testid="escanear-sin-camara">
+        <span class="u-status__icon"><Icon Name="camera" Size="40" /></span>
+        <h1>@(_camara == CameraStatus.Denegada ? "Necesitamos tu cámara" : "No pudimos abrir la cámara")</h1>
+        <p>@(_camara == CameraStatus.Denegada ? "La usamos solo para leer el QR pegado en el cajón. No tomamos ni guardamos fotos. Permite la cámara en los ajustes del navegador o de la app." : "Tu dispositivo no tiene cámara disponible o está en uso por otra aplicación.")</p>
+        <div class="u-status__actions">
+            <Button OnClick="Reiniciar" Icon="refresh">Intentar de nuevo</Button>
+            @if (State.Vigente is { Estado: ReservaEstados.Pendiente } p)
+            {
+                <Button Variant="sec" Href="@($"/reserva/{p.Id}/llegada/manual")">Escribir el número del cajón</Button>
+            }
+        </div>
+    </div>
+}
+else if (_vista == Vista.Cargando)
+{
+    <div class="u-stack" aria-busy="true" aria-live="polite"><span class="u-sr">Leyendo el QR</span><Skeleton Height="32" Width="50%" /><Skeleton Height="140" /></div>
+}
+else if (_vista == Vista.Resultado && _slot is not null)
+{
+    <h1>@Titulo</h1>
+    <div class="u-card u-stack" data-testid="escanear-resultado" data-caso="@_caso">
+        <div class="u-row u-row--between">
+            <div class="u-slotcode">@_slot.Codigo</div>
+            <StatusChip Kind="@(_slot.EsAccesible && _slot.Estado == SlotEstados.Libre ? "accesible" : _slot.Estado)" />
+        </div>
+        <p class="u-muted u-small">@Ubicacion</p>
+        <p>@_texto</p>
+        @if (_error is not null) { <Banner Kind="neg" Role="alert">@_error</Banner> }
+        @switch (_caso)
+        {
+            case Caso.MiCajon:
+                <Button Icon="check-circle" Loading="_ocupado" OnClick="ConfirmarLlegadaAsync" Disabled="@(!State.Online)" data-testid="confirmar-llegada-qr">Confirmar llegada</Button>
+                break;
+            case Caso.YaEstoyAqui:
+                <Button Href="@($"/reserva/{State.Vigente!.Id}/salida")">Ya me fui</Button>
+                <Button Variant="sec" Href="@($"/reserva/{State.Vigente!.Id}")">Ver mi reserva</Button>
+                break;
+            case Caso.CajonEquivocado:
+                <Button Variant="sec" Href="@($"/reserva/{State.Vigente!.Id}")">Ver mi reserva</Button>
+                <Button Variant="ghost" Href="@($"/reserva/{State.Vigente!.Id}/ocupado")">¿Se ocupó mi cajón? Reportar</Button>
+                break;
+            case Caso.LibreParaReservar:
+                <Button Href="@($"/reservar/{_slot.Id}")" Disabled="@(!State.Online)" data-testid="reservar-desde-qr">Reservar este cajón</Button>
+                break;
+        }
+        <Button Variant="@(_caso is Caso.MiCajon or Caso.LibreParaReservar ? "sec" : "primario")" Icon="scan" OnClick="Reiniciar" data-testid="escanear-otro">Escanear otro QR</Button>
+    </div>
+    <p class="u-hint u-center">Disponibilidad según la app.</p>
+}
+else if (_vista == Vista.Hecho)
+{
+    <div class="u-status" data-testid="escanear-listo">
+        <span class="u-status__icon u-status__icon--pos"><Icon Name="check-circle" Size="40" /></span>
+        <h1>Llegada confirmada</h1>
+        <p>Tu cajón @_slot?.Codigo es tuyo hasta las @(_fin is { } f ? MxTime.Hora(f) : "la hora de tu reserva").</p>
+        <div class="u-status__actions">
+            <Button Href="@($"/reserva/{_resId}")">Ver mi reserva</Button>
+            <Button Variant="sec" Href="/estacionamientos">Volver al inicio</Button>
+        </div>
+    </div>
+}
+
+@code {
+    private enum Vista { Escaneando, Cargando, Resultado, SinCamara, Hecho }
+    private enum Caso { Info, MiCajon, YaEstoyAqui, CajonEquivocado, LibreParaReservar }
+
+    private Vista _vista = Vista.Escaneando;
+    private Caso _caso = Caso.Info;
+    private SlotInfo? _slot;
+    private string _texto = "", _token = "";
+    private string? _mensaje, _error;
+    private bool _ocupado;
+    private CameraStatus _camara;
+    private Guid _resId;
+    private DateTimeOffset? _fin;
+    private bool _procesando;
+
+    private string Titulo => _caso switch
+    {
+        Caso.MiCajon => "Es tu cajón",
+        Caso.CajonEquivocado => "Ese no es tu cajón",
+        Caso.YaEstoyAqui => "Ya estás en este cajón",
+        _ => "Cajón escaneado",
+    };
+
+    private string Ubicacion
+    {
+        get
+        {
+            var sec = _slot is null ? null : State.SectionById(_slot.SectionId);
+            var lot = sec is null ? null : State.LotById(sec.LotId);
+            return sec is null || lot is null ? "" : $"{lot.Nombre} · {sec.Nombre}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        EscucharEstado();
+        try
+        {
+            if (State.Lots.Count == 0) await State.LoadCatalogAsync();
+            await State.RefreshVigenteAsync();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException) { /* el escáner funciona; los datos se piden al leer */ }
+    }
+
+    private void AlFallarCamara(CameraStatus st)
+    {
+        _camara = st;
+        _vista = Vista.SinCamara;
+        StateHasChanged();
+    }
+
+    private void Reiniciar()
+    {
+        _slot = null; _error = _mensaje = null; _procesando = false;
+        _vista = Vista.Escaneando;
+    }
+
+    private async Task AlLeerAsync(string texto)
+    {
+        if (_procesando) return;
+        if (!QrToken.TryParse(texto, out var slotId, out _))
+        {
+            _mensaje = "Ese QR no es de uPark. Escanea el QR pegado en el cajón.";
+            StateHasChanged();
+            return;
+        }
+        _procesando = true;
+        _mensaje = null;
+        _token = texto.Trim();
+        _vista = Vista.Cargando;
+        StateHasChanged();
+        try
+        {
+            _slot = await Api.GetSlotAsync(slotId);
+            await State.RefreshVigenteAsync();
+        }
+        catch (Exception ex) when (ex is UparkException or HttpRequestException)
+        {
+            var e = ErrorCatalog.Desde(ex);
+            if (e.Destino == ErrorDestino.SesionExpirada) { Nav.NavigateTo("/sesion-expirada"); return; }
+            _slot = null;
+            _mensaje = e.Mensaje;
+        }
+        if (_slot is null)
+        {
+            _mensaje ??= "No encontramos ese cajón. Revisa que el QR sea el vigente.";
+            _procesando = false;
+            _vista = Vista.Escaneando;
+            return;
+        }
+        Decidir();
+        _vista = Vista.Resultado;
+    }
+
+    /// <summary>Solo orienta a la persona; el servidor vuelve a validar todo (QR firmado, GPS, tolerancia).</summary>
+    private void Decidir()
+    {
+        var v = State.Vigente;
+        if (v is not null && v.SlotId == _slot!.Id)
+        {
+            if (v.Estado == ReservaEstados.Pendiente)
+            {
+                _caso = Caso.MiCajon;
+                _texto = $"Confirma que ya llegaste. Tu reserva es de {MxTime.Rango(v.Inicio, v.Fin)} y la tolerancia termina a las {MxTime.Hora(v.ToleranciaHasta)}.";
+            }
+            else
+            {
+                _caso = Caso.YaEstoyAqui;
+                _texto = $"Tu reserva termina a las {MxTime.Hora(v.Fin)}. Avisa cuando te vayas para liberar el cajón.";
+            }
+        }
+        else if (v is not null)
+        {
+            _caso = Caso.CajonEquivocado;
+            _texto = $"Escaneaste el cajón {_slot.Codigo}, pero tu reserva vigente es para el {v.SlotCodigo} ({v.Ubicacion}).";
+        }
+        else if (_slot.Libre)
+        {
+            _caso = Caso.LibreParaReservar;
+            _texto = "Este cajón está libre según la app. Puedes reservarlo ahora.";
+        }
+        else
+        {
+            _caso = Caso.Info;
+            _texto = _slot.Estado switch
+            {
+                SlotEstados.Mantenimiento => "Este cajón está en mantenimiento.",
+                SlotEstados.Ocupado => _slot.Hasta is { } h ? $"Ocupado hasta las {MxTime.Hora(h)} según la app." : "Ocupado según la app.",
+                SlotEstados.Reservado => "Está reservado por otra persona.",
+                _ => "Este cajón no se reserva desde la app. Pregunta en caseta.",
+            };
+        }
+    }
+
+    private async Task ConfirmarLlegadaAsync()
+    {
+        var v = State.Vigente;
+        if (v is null || _slot is null) return;
+        _ocupado = true;
+        _error = null;
+        try
+        {
+            var loc = await Location.GetCurrentAsync();
+            if (!loc.Ok)
+            {
+                _error = loc.Error == LocationError.Denegada
+                    ? "Necesitamos tu ubicación para confirmar que estás en el estacionamiento. Permítela y vuelve a intentar."
+                    : "No pudimos obtener tu ubicación. Sal a un lugar abierto y vuelve a intentar.";
+                return;
+            }
+            var ok = await Run(() => Api.ConfirmArrivalAsync(v.Id, _token, loc.Lat, loc.Lng), e => true);
+            if (ok)
+            {
+                _resId = v.Id;
+                _fin = v.Fin;
+                await State.RefreshVigenteAsync();
+                _vista = Vista.Hecho;
+            }
+            else
+            {
+                _error = Error?.Destino switch
+                {
+                    ErrorDestino.LlegadaUbicacion => "No pudimos confirmar que estás en el estacionamiento. Activa la ubicación precisa y vuelve a intentar.",
+                    ErrorDestino.PaseExpirada => "Pasó el tiempo de tolerancia: tu reserva expiró.",
+                    ErrorDestino.SesionExpirada => null,
+                    _ => Error?.Mensaje,
+                };
+                if (Error?.Destino == ErrorDestino.SesionExpirada) Nav.NavigateTo("/sesion-expirada");
+            }
+        }
+        finally { _ocupado = false; }
+    }
+}

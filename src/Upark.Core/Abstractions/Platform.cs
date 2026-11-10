@@ -38,6 +38,10 @@ public interface IQrScanner
     /// <summary>Abre la cámara en el elemento &lt;video&gt; indicado y llama a <paramref name="onCode"/> con cada QR leído.</summary>
     Task<CameraStatus> StartAsync(string videoElementId, Func<string, Task> onCode);
     Task StopAsync();
+    /// <summary>¿La cámara activa tiene linterna? (solo después de StartAsync).</summary>
+    Task<bool> TorchAvailableAsync();
+    Task<bool> SetTorchAsync(bool encendida);
+    Task VibrateAsync(int ms = 60);
 }
 
 public enum LocationError { Ninguno, Denegada, NoDisponible, TiempoAgotado }

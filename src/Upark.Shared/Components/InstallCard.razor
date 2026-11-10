@@ -1,0 +1,41 @@
+@inject UparkJs Js
+
+@* «Instalar uPark» como app del teléfono (PWA). Android/Chrome: botón; iPhone: instrucciones de Safari. *@
+@if (_info is { Standalone: false } i && (i.CanPrompt || i.Ios))
+{
+    <div class="u-card u-install" data-testid="instalar">
+        <div class="u-row"><Icon Name="download" Size="24" /><strong>Instala uPark en tu teléfono</strong></div>
+        @if (i.CanPrompt)
+        {
+            <p class="u-muted u-small">Ábrela como una app, sin barra del navegador y con acceso directo en tu pantalla de inicio.</p>
+            <Button OnClick="InstalarAsync" Icon="download">Instalar uPark</Button>
+        }
+        else
+        {
+            <p class="u-muted u-small">En Safari toca el botón Compartir y elige «Agregar a pantalla de inicio».</p>
+        }
+    </div>
+}
+
+@code {
+    private sealed record Info(bool CanPrompt, bool Ios, bool Standalone);
+    private Info? _info;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _info = await Js.CallAsync<Info>("installInfo");
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+    }
+
+    private async Task InstalarAsync()
+    {
+        try { await Js.CallAsync<string>("promptInstall"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+        _info = await Js.CallAsync<Info>("installInfo");
+    }
+}

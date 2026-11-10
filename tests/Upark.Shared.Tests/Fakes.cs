@@ -73,6 +73,12 @@ public sealed class FakeScanner : IQrScanner
     public Task<CameraStatus> CheckAsync() => Task.FromResult(Status);
     public Task<CameraStatus> StartAsync(string videoElementId, Func<string, Task> onCode) { OnCode = onCode; return Task.FromResult(Status); }
     public Task StopAsync() => Task.CompletedTask;
+    public bool Torch { get; set; } = true;
+    public bool TorchOn { get; private set; }
+    public int Vibrations { get; private set; }
+    public Task<bool> TorchAvailableAsync() => Task.FromResult(Torch);
+    public Task<bool> SetTorchAsync(bool encendida) { TorchOn = encendida; return Task.FromResult(true); }
+    public Task VibrateAsync(int ms = 60) { Vibrations++; return Task.CompletedTask; }
 }
 
 public sealed class FakeLocation : ILocationService

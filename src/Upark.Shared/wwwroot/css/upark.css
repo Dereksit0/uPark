@@ -395,3 +395,17 @@ h1:focus, h1:focus-visible { outline: none; }
 .u-hero-title { font-family: var(--font-titulo); font-weight: 700; font-size: 40px; line-height: 1.15; max-width: 14ch; }
 a:not([class]) { text-decoration: underline; }
 .u-sec__bar { display: block; }
+
+/* ---------- Escáner dedicado, pestaña central y ajustes de teléfono ---------- */
+.u-scan__torch { position: absolute; right: 12px; bottom: 12px; background: rgba(8, 18, 42, .65); color: #fff; z-index: 2; }
+.u-scan__torch[aria-pressed="true"] { background: var(--ambar); color: #08122A; }
+.u-tabbar { grid-template-columns: repeat(5, 1fr); }
+.u-tab[href="/escanear"] { color: var(--azul); }
+.u-tab[href="/escanear"] svg { background: var(--azul); color: #fff; border-radius: 50%; padding: 6px; width: 40px; height: 40px; margin-top: -14px; box-shadow: 0 2px 8px rgba(4, 44, 141, .35); }
+.u-tab[href="/escanear"][aria-current="page"]::before { display: none; }
+html { overscroll-behavior-y: none; }
+body { padding-top: env(safe-area-inset-top, 0px); -webkit-tap-highlight-color: transparent; }
+button, a, summary, .u-seg__btn, .u-pill { touch-action: manipulation; }
+.u-install { display: flex; flex-direction: column; gap: 10px; }
+
+.u-iconbtn { position: relative; }

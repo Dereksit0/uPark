@@ -9,6 +9,7 @@ public static class NavItems
     {
         new("/estacionamientos", "Disponibilidad", "parking", new[] { "/estacionamiento", "/reservar" }),
         new("/reservas", "Reservas", "list", new[] { "/reserva" }),
+        new("/escanear", "Escanear", "scan", new[] { "/escanear" }),
         new("/avisos", "Avisos", "bell", new[] { "/avisos" }),
         new("/cuenta", "Perfil", "user", new[] { "/cuenta" }),
     };

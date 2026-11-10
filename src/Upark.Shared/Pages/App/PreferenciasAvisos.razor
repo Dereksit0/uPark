@@ -19,6 +19,7 @@ else
         <Switch Label="Avisos de la universidad" Description="Eventos, cierres y cambios" Value="_prefs.Universidad" ValueChanged="v => Guardar(_prefs with { Universidad = v })" />
     </div>
     <Banner Kind="info" Icon="shield">Los avisos de tu reserva activa no se pueden apagar, para que no pierdas tu lugar.</Banner>
+    <DeviceNotifications />
 }
 
 @code {

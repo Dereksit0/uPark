@@ -103,6 +103,18 @@ public abstract class E2EBase : IAsyncLifetime
         Browser = await Pw.Chromium.LaunchAsync(new() { Headless = true });
     }
 
+    /// <summary>Lanza Chromium con una cámara falsa que reproduce un video con el QR dado (y concede el permiso de cámara).</summary>
+    protected async Task<IBrowser> LanzarConCamaraAsync(string textoQr)
+    {
+        var y4m = Path.Combine(Path.GetTempPath(), $"qr-{Guid.NewGuid():N}.y4m");
+        await File.WriteAllBytesAsync(y4m, QrVideo.Y4m(textoQr));
+        return await Pw.Chromium.LaunchAsync(new()
+        {
+            Headless = true,
+            Args = new[] { "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", $"--use-file-for-fake-video-capture={y4m}" },
+        });
+    }
+
     public async Task DisposeAsync()
     {
         await Browser.CloseAsync();
@@ -133,5 +145,36 @@ public abstract class E2EBase : IAsyncLifetime
         await page.AddScriptTagAsync(new() { Content = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "axe.min.js")) });
         return await page.EvaluateAsync<string>(
             "async () => { const r = await axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21aa','best-practice'] }); return JSON.stringify(r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ': ' + v.nodes[0].html.slice(0, 100))); }");
+    }
+}
+
+
+/// <summary>Genera un video Y4M (YUV420) de 30 cuadros con un QR centrado, para la cámara falsa de Chromium.</summary>
+public static class QrVideo
+{
+    public static byte[] Y4m(string texto, int tam = 480, int cuadros = 30)
+    {
+        using var gen = new QRCoder.QRCodeGenerator();
+        using var datos = gen.CreateQrCode(texto, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var m = datos.ModuleMatrix;                       // incluye zona silenciosa
+        var n = m.Count;
+        var paso = tam / n;
+        var offset = (tam - paso * n) / 2;
+        var y = new byte[tam * tam];
+        Array.Fill(y, (byte)235);
+        for (var r = 0; r < n; r++)
+            for (var c = 0; c < n; c++)
+                if (m[r][c])
+                    for (var dy = 0; dy < paso; dy++)
+                        for (var dx = 0; dx < paso; dx++)
+                            y[(offset + r * paso + dy) * tam + offset + c * paso + dx] = 16;
+        var u = new byte[tam * tam / 4]; var v = new byte[tam * tam / 4];
+        Array.Fill(u, (byte)128); Array.Fill(v, (byte)128);
+        using var ms = new MemoryStream();
+        var cab = System.Text.Encoding.ASCII.GetBytes($"YUV4MPEG2 W{tam} H{tam} F15:1 Ip A1:1 C420jpeg\n");
+        ms.Write(cab);
+        var fr = System.Text.Encoding.ASCII.GetBytes("FRAME\n");
+        for (var i = 0; i < cuadros; i++) { ms.Write(fr); ms.Write(y); ms.Write(u); ms.Write(v); }
+        return ms.ToArray();
     }
 }
