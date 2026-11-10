@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>S14 Escanear QR del cajón</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+input:focus,button:focus-visible,a:focus-visible{outline:3px solid #042C8D;outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F1F2F5;font-family:Inter,sans-serif;color:#08122A;display:flex;flex-direction:column;overflow:hidden">
+<div style="background:#042C8D;color:#FFFFFF;padding:20px 8px 12px;display:flex;align-items:center;gap:4px"><a href="Pase.dc.html" aria-label="Volver" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a><h1 style="margin:0;flex:1;font-family:Montserrat,sans-serif;font-weight:700;font-size:18px">Confirmar llegada</h1></div><div style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:16px"><div style="height:300px;border-radius:16px;background:#08122A;position:relative;display:flex;align-items:center;justify-content:center"><div style="width:200px;height:200px;position:relative"><div style="position:absolute;left:0;top:0;width:36px;height:36px;border:4px solid #FFFFFF;border-right:none;border-bottom:none;border-radius:8px"></div><div style="position:absolute;right:0;top:0;width:36px;height:36px;border:4px solid #FFFFFF;border-left:none;border-bottom:none;border-radius:8px"></div><div style="position:absolute;left:0;bottom:0;width:36px;height:36px;border:4px solid #FFFFFF;border-right:none;border-top:none;border-radius:8px"></div><div style="position:absolute;right:0;bottom:0;width:36px;height:36px;border:4px solid #FFFFFF;border-left:none;border-top:none;border-radius:8px"></div></div><span style="position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:13px;color:#FFFFFF">Apunta al QR pegado en tu cajón B-14</span></div><div style="background:#FFFFFF;border:1px solid #DDE0E7;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px"><span style="font-weight:600;font-size:15px">Verificando</span><div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#4A5A74"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A5A74" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/></svg><span>QR de un cajón de uPark</span><span style="margin-left:auto;font-size:12px;font-weight:600;color:#4A5A74">Esperando</span></div><div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#4A5A74"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A5A74" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/></svg><span>Es el cajón que reservaste</span><span style="margin-left:auto;font-size:12px;font-weight:600;color:#4A5A74">Esperando</span></div><div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#4A5A74"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A5A74" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/></svg><span>Estás en el estacionamiento (GPS)</span><span style="margin-left:auto;font-size:12px;font-weight:600;color:#4A5A74">Esperando</span></div></div><div style="display:flex;gap:10px;align-items:flex-start;background:#F1F2F5;border-radius:12px;padding:12px;font-size:13px;line-height:1.45;color:#08122A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4A5A74" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span>Guardamos tu ubicación solo para comprobar que estás en el estacionamiento.</span></div></div><div style="flex:none;background:#FFFFFF;border-top:1px solid #DDE0E7;padding:12px 20px 20px;display:flex;flex-direction:column;gap:8px"><a href="LlegadaManual.dc.html" style="height:44px;border-radius:12px;border:1px solid #B7BECC;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;color:#042C8D">Escribir el número del cajón</a><a href="PermisoCamara.dc.html" style="min-height:44px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:#4A5A74;text-decoration:underline">No puedo usar la cámara</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

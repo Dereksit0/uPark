@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>S19b Preferencias de avisos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+input:focus,button:focus-visible,a:focus-visible{outline:3px solid #042C8D;outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F1F2F5;font-family:Inter,sans-serif;color:#08122A;display:flex;flex-direction:column;overflow:hidden">
+<div style="background:#042C8D;color:#FFFFFF;padding:20px 8px 12px;display:flex;align-items:center;gap:4px"><a href="Cuenta.dc.html" aria-label="Volver" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a><h1 style="margin:0;flex:1;font-family:Montserrat,sans-serif;font-weight:700;font-size:18px">Preferencias de avisos</h1></div><div style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #DDE0E7;border-radius:12px;overflow:hidden"><label style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border-bottom:1px solid #DDE0E7;position:relative"><span style="flex:1"><span style="font-size:15px">Mi reserva está por empezar</span><br><span style="font-size:12px;color:#4A5A74">15 min antes de que venza tu tolerancia</span></span><input type="checkbox" role="switch" checked disabled style="position:absolute;right:16px;width:48px;height:28px;opacity:0;margin:0"><span aria-hidden="true" style="flex:none;position:relative;width:48px;height:28px;border-radius:14px;background:#042C8D"><span style="position:absolute;top:2px;left:22px;width:24px;height:24px;border-radius:12px;background:#FFFFFF"></span></span></label><label style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border-bottom:1px solid #DDE0E7;position:relative"><span style="flex:1"><span style="font-size:15px">Reserva expirada o cancelada</span><br><span style="font-size:12px;color:#4A5A74">Cuando se libera tu cajón</span></span><input type="checkbox" role="switch" checked disabled style="position:absolute;right:16px;width:48px;height:28px;opacity:0;margin:0"><span aria-hidden="true" style="flex:none;position:relative;width:48px;height:28px;border-radius:14px;background:#042C8D"><span style="position:absolute;top:2px;left:22px;width:24px;height:24px;border-radius:12px;background:#FFFFFF"></span></span></label><label style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border-bottom:1px solid #DDE0E7;position:relative"><span style="flex:1"><span style="font-size:15px">Hay lugar disponible</span><br><span style="font-size:12px;color:#4A5A74">Cuando activas «Avísame»</span></span><input type="checkbox" role="switch" checked  style="position:absolute;right:16px;width:48px;height:28px;opacity:0;margin:0"><span aria-hidden="true" style="flex:none;position:relative;width:48px;height:28px;border-radius:14px;background:#042C8D"><span style="position:absolute;top:2px;left:22px;width:24px;height:24px;border-radius:12px;background:#FFFFFF"></span></span></label><label style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border-bottom:1px solid #DDE0E7;position:relative"><span style="flex:1"><span style="font-size:15px">Avisos de la universidad</span><br><span style="font-size:12px;color:#4A5A74">Eventos, cierres y cambios</span></span><input type="checkbox" role="switch" checked  style="position:absolute;right:16px;width:48px;height:28px;opacity:0;margin:0"><span aria-hidden="true" style="flex:none;position:relative;width:48px;height:28px;border-radius:14px;background:#042C8D"><span style="position:absolute;top:2px;left:22px;width:24px;height:24px;border-radius:12px;background:#FFFFFF"></span></span></label></div><div style="display:flex;gap:10px;align-items:flex-start;background:#F1F2F5;border-radius:12px;padding:12px;font-size:13px;line-height:1.45;color:#08122A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4A5A74" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Los avisos de tu reserva activa no se pueden apagar, para que no pierdas tu lugar.</span></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
