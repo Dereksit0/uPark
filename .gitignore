@@ -25,3 +25,6 @@ publish/
 src/Upark.Web/wwwroot/appsettings.Development.json
 src/Upark.Web/wwwroot/appsettings.Local.json
 src/Upark.App/Resources/Raw/appsettings.Local.json
+
+# Credenciales de prueba locales
+supabase/.dev-users.txt

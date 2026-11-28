@@ -13,8 +13,31 @@ public class EscanearTests : UparkTestBase
     {
         await SesionAsync();
         var c = RenderComponent<Upark.Shared.Pages.App.Escanear>();
+        c.Find("[data-testid=escanear-iniciar]").Click();
         c.WaitForAssertion(() => Assert.NotNull(Scanner.OnCode));
         return c;
+    }
+
+    [Fact]
+    public async Task Al_abrir_no_enciende_la_camara_hasta_pulsar_el_boton()
+    {
+        await SesionAsync();
+        var c = RenderComponent<Upark.Shared.Pages.App.Escanear>();
+        Assert.Single(c.FindAll("h1"));
+        Assert.NotEmpty(c.FindAll("[data-testid=escanear-iniciar]"));
+        Assert.Empty(c.FindAll("[data-testid=visor-qr]"));
+        Assert.Null(Scanner.OnCode);
+        c.Find("[data-testid=escanear-iniciar]").Click();
+        c.WaitForAssertion(() => Assert.NotEmpty(c.FindAll("[data-testid=visor-qr]")));
+    }
+
+    [Fact]
+    public async Task Detener_apaga_el_visor_y_vuelve_al_inicio()
+    {
+        var c = await AbrirAsync();
+        c.Find("[data-testid=escanear-detener]").Click();
+        c.WaitForAssertion(() => Assert.NotEmpty(c.FindAll("[data-testid=escanear-iniciar]")));
+        Assert.Empty(c.FindAll("[data-testid=visor-qr]"));
     }
 
     [Fact]
@@ -155,6 +178,7 @@ public class EscanearTests : UparkTestBase
         await SesionAsync();
         Scanner.Status = CameraStatus.Denegada;
         var c = RenderComponent<Upark.Shared.Pages.App.Escanear>();
+        c.Find("[data-testid=escanear-iniciar]").Click();
         c.WaitForAssertion(() => Assert.NotEmpty(c.FindAll("[data-testid=escanear-sin-camara]")));
         Assert.Contains("Necesitamos tu cámara", c.Find("h1").TextContent);
         Assert.Contains("No tomamos ni guardamos fotos", c.Markup);
@@ -167,6 +191,7 @@ public class EscanearTests : UparkTestBase
         await SesionAsync();
         Scanner.Status = CameraStatus.NoDisponible;
         var c = RenderComponent<Upark.Shared.Pages.App.Escanear>();
+        c.Find("[data-testid=escanear-iniciar]").Click();
         c.WaitForAssertion(() => Assert.NotEmpty(c.FindAll("[data-testid=escanear-sin-camara]")));
         Assert.Contains("No pudimos abrir la cámara", c.Find("h1").TextContent);
         Assert.Contains("Escribir el número del cajón", c.Markup);

@@ -5,7 +5,20 @@
 
 <PageTitle>Escanear QR · uPark</PageTitle>
 
-@if (_vista == Vista.Escaneando)
+@if (_vista == Vista.Inicio)
+{
+    <h1>Escanear QR</h1>
+    <p class="u-sub">Lee el QR de un cajón para confirmar tu llegada o reservarlo.</p>
+    <div class="u-card u-stack" data-testid="escanear-inicio">
+        <p class="u-muted u-small">La cámara se enciende solo cuando pulsas el botón y se apaga al terminar. No tomamos ni guardamos fotos.</p>
+        <Button Icon="scan" OnClick="Iniciar" data-testid="escanear-iniciar">Escanear QR</Button>
+        @if (State.Vigente is { Estado: ReservaEstados.Pendiente } pe)
+        {
+            <Button Variant="sec" Href="@($"/reserva/{pe.Id}/llegada/manual")">Escribir el número del cajón</Button>
+        }
+    </div>
+}
+else if (_vista == Vista.Escaneando)
 {
     <h1>Escanear QR</h1>
     <p class="u-sub">Lee el QR de un cajón para confirmar tu llegada o reservarlo.</p>
@@ -14,6 +27,7 @@
     {
         <Banner Kind="neg" Role="alert">@_mensaje</Banner>
     }
+    <Button Variant="sec" Icon="x" OnClick="Detener" data-testid="escanear-detener">Detener cámara</Button>
     @if (State.Vigente is { Estado: ReservaEstados.Pendiente } pend)
     {
         <Button Variant="sec" Href="@($"/reserva/{pend.Id}/llegada/manual")">Escribir el número del cajón</Button>
@@ -84,10 +98,10 @@ else if (_vista == Vista.Hecho)
 }
 
 @code {
-    private enum Vista { Escaneando, Cargando, Resultado, SinCamara, Hecho }
+    private enum Vista { Inicio, Escaneando, Cargando, Resultado, SinCamara, Hecho }
     private enum Caso { Info, MiCajon, YaEstoyAqui, CajonEquivocado, LibreParaReservar }
 
-    private Vista _vista = Vista.Escaneando;
+    private Vista _vista = Vista.Inicio;   // la cámara no se enciende hasta que la persona lo pide
     private Caso _caso = Caso.Info;
     private SlotInfo? _slot;
     private string _texto = "", _token = "";
@@ -133,6 +147,14 @@ else if (_vista == Vista.Hecho)
         _camara = st;
         _vista = Vista.SinCamara;
         StateHasChanged();
+    }
+
+    private void Iniciar() => Reiniciar();
+
+    private void Detener()
+    {
+        _error = _mensaje = null; _procesando = false;
+        _vista = Vista.Inicio;
     }
 
     private void Reiniciar()

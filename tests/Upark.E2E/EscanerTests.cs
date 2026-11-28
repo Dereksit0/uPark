@@ -36,6 +36,7 @@ public class EscanerTests : E2EBase
         var page = await ctx.NewPageAsync();
         await LoginAsync(page, email);
         await page.GetByRole(AriaRole.Link, new() { Name = "Escanear" }).First.ClickAsync();
+        await page.GetByTestId("escanear-iniciar").ClickAsync();
         await Expect(page.GetByTestId("escanear-resultado")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Es tu cajón" })).ToBeVisibleAsync();
         await page.GetByTestId("confirmar-llegada-qr").ClickAsync();
@@ -55,6 +56,7 @@ public class EscanerTests : E2EBase
         var page = await ctx.NewPageAsync();
         await LoginAsync(page, email);
         await page.GotoAsync(Env.App + "/escanear");
+        await page.GetByTestId("escanear-iniciar").ClickAsync();
         await Expect(page.GetByTestId("reservar-desde-qr")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await navegador.CloseAsync();
     }
