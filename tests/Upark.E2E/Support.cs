@@ -70,6 +70,8 @@ public sealed class Backend
 
     public static Task LimpiarUnaVezAsync() => LimpiezaInicial.Value;
 
+    public static async Task DeleteAsync(string path) => (await Http.SendAsync(Req(HttpMethod.Delete, "/rest/v1/" + path))).EnsureSuccessStatusCode();
+
     public static async Task PostAsync(string path, object body) => (await Http.SendAsync(Req(HttpMethod.Post, "/rest/v1/" + path, body))).EnsureSuccessStatusCode();
 
     public static async Task<Guid> SlotIdAsync(string lot, string seccion, string codigo)

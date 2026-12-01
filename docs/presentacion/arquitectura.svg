@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Inter, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4A5A74"/></marker>
+    <style>
+      .t{font-weight:700;font-size:22px;fill:#08122A}
+      .s{font-size:16px;fill:#4A5A74}
+      .w{fill:#fff}
+      .h{font-weight:700;font-size:26px;fill:#042C8D;font-family:Montserrat, Arial, sans-serif}
+      .box{fill:#fff;stroke:#B7BECC;stroke-width:2}
+      .az{fill:#042C8D}
+      .ln{stroke:#4A5A74;stroke-width:2.5;fill:none;marker-end:url(#a)}
+      .lb{font-size:15px;fill:#08122A;font-weight:600}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#F1F2F5"/>
+  <text x="40" y="52" class="h" font-size="34">uPark · Arquitectura</text>
+  <text x="40" y="80" class="s">Una sola base de código Blazor, dos cabezas, y las reglas de negocio en el servidor (Supabase/Postgres)</text>
+
+  <!-- Capa cliente -->
+  <rect x="40" y="110" width="1000" height="150" rx="16" class="box"/>
+  <text x="60" y="140" class="t">Clientes</text>
+  <rect x="60" y="155" width="470" height="90" rx="12" class="az"/>
+  <text x="80" y="188" class="t w">Upark.Web · Blazor WebAssembly PWA</text>
+  <text x="80" y="214" class="s w" style="fill:#DCE4FA">Vercel (sitio estático) · instalable · service worker</text>
+  <text x="80" y="236" class="s w" style="fill:#DCE4FA">Cámara: BarcodeDetector / jsQR · GPS: Geolocation API</text>
+  <rect x="550" y="155" width="470" height="90" rx="12" class="az"/>
+  <text x="570" y="188" class="t w">Upark.App · .NET MAUI Blazor Hybrid</text>
+  <text x="570" y="214" class="s w" style="fill:#DCE4FA">Android y Windows · SecureStorage · MAUI Geolocation</text>
+  <text x="570" y="236" class="s w" style="fill:#DCE4FA">Misma interfaz dentro de un BlazorWebView</text>
+
+  <!-- Capa compartida -->
+  <rect x="40" y="290" width="1000" height="300" rx="16" class="box"/>
+  <text x="60" y="320" class="t">Código compartido</text>
+  <rect x="60" y="335" width="960" height="120" rx="12" fill="#E8EEFB" stroke="#042C8D" stroke-width="2"/>
+  <text x="80" y="366" class="t">Upark.Shared · Razor Class Library</text>
+  <text x="80" y="392" class="s">42 páginas (auth, usuario, admin, globales) · 26 componentes · 4 layouts · CSS con tokens de diseño</text>
+  <text x="80" y="416" class="s">Servicios: Auth, API REST/RPC, RealtimeClient (WebSocket), AppState, caché sin conexión</text>
+  <text x="80" y="440" class="s">Escáner QR (módulo dedicado) · mapa SVG con estados patrón+color+texto · accesibilidad WCAG AA</text>
+  <rect x="60" y="470" width="470" height="100" rx="12" fill="#fff" stroke="#B7BECC" stroke-width="2"/>
+  <text x="80" y="500" class="t">Upark.Core</text>
+  <text x="80" y="526" class="s">Modelos, reglas puras (horarios, cuenta regresiva,</text>
+  <text x="80" y="548" class="s">validación, mapeo de errores), interfaces. Sin UI.</text>
+  <rect x="550" y="470" width="470" height="100" rx="12" fill="#fff" stroke="#B7BECC" stroke-width="2"/>
+  <text x="570" y="500" class="t">Abstracciones por plataforma</text>
+  <text x="570" y="526" class="s">ISessionStore · IQrScanner · ILocationService</text>
+  <text x="570" y="548" class="s">IConnectivityService · IClock · ICacheStore</text>
+
+  <!-- Supabase -->
+  <rect x="1090" y="110" width="470" height="690" rx="16" fill="#fff" stroke="#1B7A3E" stroke-width="3"/>
+  <text x="1110" y="142" class="t" style="fill:#1B7A3E">Supabase (backend)</text>
+  <text x="1110" y="166" class="s">Las reglas viven aquí; el cliente no es de confianza</text>
+  <rect x="1110" y="185" width="430" height="70" rx="12" fill="#E3F4E8"/>
+  <text x="1130" y="214" class="t">Auth (GoTrue)</text>
+  <text x="1130" y="238" class="s">Correo + contraseña · código de 6 dígitos</text>
+  <rect x="1110" y="270" width="430" height="70" rx="12" fill="#E3F4E8"/>
+  <text x="1130" y="299" class="t">PostgREST + funciones RPC</text>
+  <text x="1130" y="323" class="s">Reservar, llegada, cancelar, extender, salida</text>
+  <rect x="1110" y="355" width="430" height="70" rx="12" fill="#E3F4E8"/>
+  <text x="1130" y="384" class="t">Realtime</text>
+  <text x="1130" y="408" class="s">Publica slot_live y notifications</text>
+  <rect x="1110" y="440" width="430" height="70" rx="12" fill="#E3F4E8"/>
+  <text x="1130" y="469" class="t">Edge Functions (Deno)</text>
+  <text x="1130" y="493" class="s">auth-login (5 fallos → 15 min) · tick (jobs)</text>
+  <rect x="1110" y="525" width="430" height="255" rx="12" fill="#042C8D"/>
+  <text x="1130" y="556" class="t w">PostgreSQL 17</text>
+  <text x="1130" y="584" class="s w" style="fill:#DCE4FA">19 tablas · RLS en todas · 64 funciones SQL</text>
+  <text x="1130" y="608" class="s w" style="fill:#DCE4FA">Reservas sin traslape (exclusión GiST)</text>
+  <text x="1130" y="632" class="s w" style="fill:#DCE4FA">1 reserva vigente por usuario (índice único)</text>
+  <text x="1130" y="656" class="s w" style="fill:#DCE4FA">QR firmado slot.versión.HMAC-SHA256</text>
+  <text x="1130" y="680" class="s w" style="fill:#DCE4FA">GPS: distancia haversine vs radio del lote</text>
+  <text x="1130" y="704" class="s w" style="fill:#DCE4FA">Máquina de estados + bitácora de eventos</text>
+  <text x="1130" y="728" class="s w" style="fill:#DCE4FA">pg_cron: expirar, cerrar, avisar, bloquear</text>
+  <text x="1130" y="752" class="s w" style="fill:#DCE4FA">slot_live recalculada por triggers y cada minuto</text>
+
+  <!-- Flechas -->
+  <path d="M1040 200 H1085" class="ln" style="marker-start:url(#a)"/>
+  <text x="1046" y="190" class="lb" style="font-size:12px">HTTPS</text>
+  <path d="M1040 400 H1085" class="ln" style="marker-start:url(#a)"/>
+  <text x="1044" y="390" class="lb" style="font-size:11px">REST/WS</text>
+  <path d="M540 260 V285" class="ln"/>
+  <path d="M290 590 V620" stroke-dasharray="4 4" class="ln" style="display:none"/>
+
+  <!-- Dispositivo -->
+  <rect x="40" y="620" width="1000" height="180" rx="16" class="box"/>
+  <text x="60" y="650" class="t">Capacidades del dispositivo (enunciado)</text>
+  <rect x="60" y="668" width="470" height="110" rx="12" fill="#FFF3DC" stroke="#F5A524" stroke-width="2"/>
+  <text x="80" y="698" class="t">Escanear QR</text>
+  <text x="80" y="724" class="s">Lee el QR pegado en el cajón para confirmar la llegada.</text>
+  <text x="80" y="746" class="s">El token se verifica en el servidor, nunca en el cliente.</text>
+  <rect x="550" y="668" width="470" height="110" rx="12" fill="#FFF3DC" stroke="#F5A524" stroke-width="2"/>
+  <text x="570" y="698" class="t">GPS</text>
+  <text x="570" y="724" class="s">Solo al confirmar llegada o reportar; sin recorrido.</text>
+  <text x="570" y="746" class="s">El servidor valida el radio del estacionamiento.</text>
+  <text x="40" y="838" class="s">Disponibilidad «según la app»: sin sensores; se mantiene veraz con check-in, check-out, liberación automática y reportes.</text>
+  <text x="40" y="868" class="s">Datos de este diagrama tomados del repositorio (conteos de tablas, funciones, páginas y componentes).</text>
+</svg>
