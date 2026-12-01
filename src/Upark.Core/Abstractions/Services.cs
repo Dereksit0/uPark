@@ -35,6 +35,8 @@ public interface IRealtimeClient
     event Action<SlotLiveChange>? SlotChanged;
     event Action<NotificationItem>? NotificationReceived;
     event Action<bool>? ConnectionChanged;
+    /// <summary>Estado actual: permite a una pantalla que se abre con la conexión ya establecida mostrar «En vivo».</summary>
+    bool IsConnected { get; }
     Task StartAsync();
     Task StopAsync();
 }

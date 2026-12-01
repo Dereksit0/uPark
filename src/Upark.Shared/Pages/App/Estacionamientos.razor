@@ -120,6 +120,7 @@ else
         EscucharEstado();
         Realtime.SlotChanged += OnSlot;
         Realtime.ConnectionChanged += OnConn;
+        _vivo = Realtime.IsConnected;   // la conexión puede haberse establecido antes de abrir esta pantalla
         await CargarAsync();
         _poll = new Timer(_ => _ = InvokeAsync(RefrescarAsync), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
     }

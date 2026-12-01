@@ -51,11 +51,12 @@ public sealed class FakeRealtime : IRealtimeClient
     public event Action<SlotLiveChange>? SlotChanged;
     public event Action<NotificationItem>? NotificationReceived;
     public event Action<bool>? ConnectionChanged;
+    public bool IsConnected { get; private set; }
     public Task StartAsync() => Task.CompletedTask;
     public Task StopAsync() => Task.CompletedTask;
     public void Push(SlotLiveChange c) => SlotChanged?.Invoke(c);
     public void Push(NotificationItem n) => NotificationReceived?.Invoke(n);
-    public void Connection(bool v) => ConnectionChanged?.Invoke(v);
+    public void Connection(bool v) { IsConnected = v; ConnectionChanged?.Invoke(v); }
 }
 
 public sealed class FakeCache : ICacheStore

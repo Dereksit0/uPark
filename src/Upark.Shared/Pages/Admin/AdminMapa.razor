@@ -107,6 +107,7 @@ else
         EscucharEstado();
         Realtime.SlotChanged += OnSlot;
         Realtime.ConnectionChanged += OnConn;
+        _vivo = Realtime.IsConnected;   // la conexión puede haberse establecido antes de abrir esta pantalla
         if (State.Sections.Count == 0) { try { await State.LoadCatalogAsync(); } catch (UparkException) { } }
         _secId = State.Sections.OrderBy(x => State.LotById(x.LotId)?.Nombre).ThenBy(x => x.Nombre).FirstOrDefault()?.Id ?? Guid.Empty;
         await CargarAsync();

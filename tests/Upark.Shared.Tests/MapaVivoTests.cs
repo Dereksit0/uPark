@@ -26,4 +26,13 @@ public class MapaVivoTests : UparkTestBase
         c.WaitForAssertion(() => Assert.Equal("libre", c.FindAll("g.u-slot").First(g => g.GetAttribute("data-slot") == "A-02").GetAttribute("data-estado")));
         Assert.Contains("Solo libres · 2", c.Markup);
     }
+
+    [Fact]
+    public async Task Si_realtime_ya_estaba_conectado_al_abrir_el_mapa_muestra_en_vivo()
+    {
+        await SesionAsync();
+        Rt.Connection(true);   // la conexión se estableció antes de abrir la pantalla (caso real tras iniciar sesión)
+        var c = RenderComponent<Upark.Shared.Pages.App.Mapa>(p => p.Add(x => x.LotSlug, "umad").Add(x => x.SecId, FakeApi.Sec1));
+        c.WaitForAssertion(() => Assert.NotEmpty(c.FindAll("[data-testid=en-vivo]")));
+    }
 }

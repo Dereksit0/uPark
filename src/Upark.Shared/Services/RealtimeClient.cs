@@ -30,6 +30,7 @@ public sealed class RealtimeClient : IRealtimeClient, IAsyncDisposable
     public event Action<SlotLiveChange>? SlotChanged;
     public event Action<NotificationItem>? NotificationReceived;
     public event Action<bool>? ConnectionChanged;
+    public bool IsConnected => _connected;
 
     public Task StartAsync()
     {
