@@ -21,6 +21,9 @@
 - Los límites de tasa por IP dependen de GoTrue/Vercel; no hay límite propio de reservas fallidas (ver DECISIONES).
 - Mover `AngleSharp` (dependencia de bUnit 1.40, solo pruebas) a una versión sin aviso al migrar a bUnit 2.
 - Reservas programadas más allá de hoy/mañana, historial paginado, búsqueda en Reservas de administración por texto.
+- Mapa en pantallas de 390 px: los botones de zoom (+/−) tapan parcialmente el último cajón de la fila superior (p. ej. A-10). Reubicar los controles o dar margen al plano.
+- Pase en estado `pendiente` se rotula «Activa» (`Reserva.razor`); puede confundirse con el estado SQL `activa` (tras la llegada dice «Confirmada»). Evaluar «Pendiente de llegada».
+- El pase no muestra un QR (el QR vive en el cajón). Si la cátedra exige «confirmación con QR» literal, agregar un QR de identificación para caseta sin cambiar las reglas del servidor.
 
 ## Hallazgos de la verificación contra Supabase local real (Postgres 17.6.1.106)
 - **Verificado:** migraciones 0001-0005, `pg_cron` (3 trabajos), publicación Realtime, 215 verificaciones SQL, Edge Function
